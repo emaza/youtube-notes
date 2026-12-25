@@ -106,7 +106,6 @@ async function installMocks(page: Page): Promise<Mock> {
 const settle = (page: Page) => page.waitForTimeout(300);
 
 test.describe('Comments panel (on-demand loading)', () => {
-  // The desktop layout is pinned to the viewport height: with 720px the notes/comments row has 0px of height.
   test.use({ viewport: { width: 1440, height: 1200 } });
 
   let mock: Mock;

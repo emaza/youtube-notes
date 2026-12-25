@@ -1,5 +1,5 @@
 
-import { Component, ChangeDetectionStrategy, signal, inject, computed } from '@angular/core';
+import { Component, ChangeDetectionStrategy, signal, inject, computed, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DragDropModule } from '@angular/cdk/drag-drop';
 import { WorkspaceService } from './services/workspace.service';
@@ -54,13 +54,23 @@ export class AppComponent {
   isSettingsModalOpen = signal(false);
   importStatusMessage = signal<string | null>(null);
   
-  // Mobile Tabs State (on desktop chat, notes and comments are all visible)
+  // Mobile Tabs State (desktop shows the panels in columns instead)
   activeMobileTab = signal<'chat' | 'notes' | 'comments'>('chat');
+  /** Desktop only: the AI chat is folded under its button in the left column. */
+  isChatOpen = signal(false);
   isShort = computed(() => this.workspace.currentVideoType() === 'short');
   layout = computed(() => this.isShort() ? 'short' : 'video');
   
   // Constants
   availableLanguages = LANGUAGES;
+
+  constructor() {
+    // The whole page scrolls: opening a video from down a list must start at the top.
+    effect(() => {
+      this.workspace.videoId();
+      window.scrollTo(0, 0);
+    });
+  }
 
   // --- Handlers ---
 
