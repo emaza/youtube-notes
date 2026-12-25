@@ -2,6 +2,7 @@
 import { Injectable } from '@angular/core';
 import { ChatMessage } from './gemini.service';
 import { Note, NoteDraft, NoteEdit, NotesOrder, normalizeDraft, normalizeEdit, normalizeNotes } from '../utils/notes';
+import { TabLayout } from '../utils/tab-layout';
 
 export type VideoType = 'video' | 'short';
 
@@ -34,6 +35,7 @@ export interface AppSettings {
   /** `SpeechSynthesisVoice.voiceURI` chosen for reading aloud; unset means automatic. */
   voiceURI?: string;
   notesOrder?: NotesOrder;
+  tabLayout?: TabLayout;
 }
 
 @Injectable({

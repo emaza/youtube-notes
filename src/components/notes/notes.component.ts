@@ -1,14 +1,11 @@
 import { Component, ChangeDetectionStrategy, input, output, signal, computed, effect, inject, DestroyRef, viewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { DragDropModule } from '@angular/cdk/drag-drop';
-import { PersistPanelDirective } from '../../directives/persist-panel.directive';
 import { markdownToHtml } from '../../utils/markdown';
 import { SpeechService } from '../../services/speech.service';
 import { StorageService } from '../../services/storage.service';
 import { markdownSlice, rangeText } from '../../utils/speech-text';
 import { Note, NoteDraft, NoteEdit, NotesOrder, formatTime, sortNotes } from '../../utils/notes';
 import { SpeechControlsComponent } from '../speech-controls/speech-controls.component';
-import { ConfirmationModalComponent } from '../confirmation-modal/confirmation-modal.component';
 
 // Between notes when they are read together.
 const NOTE_SEPARATOR = '\n\n';
@@ -25,7 +22,7 @@ interface EditorSelection {
 @Component({
   selector: 'app-notes',
   standalone: true,
-  imports: [CommonModule, DragDropModule, PersistPanelDirective, SpeechControlsComponent, ConfirmationModalComponent],
+  imports: [CommonModule, SpeechControlsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './notes.component.html'
 })
@@ -37,8 +34,6 @@ export class NotesComponent {
   edit = input<NoteEdit | null>(null);
   saveFailed = input(false);
   videoId = input<string | null>(null);
-  /** Layout the panel lives in ('video' | 'short'); positions are remembered per layout. */
-  layout = input('video');
   /** Settings language, used for the reading voice. */
   language = input('es');
 
@@ -48,6 +43,7 @@ export class NotesComponent {
   /** The text of the note being edited, or null to discard the changes. */
   editChange = output<NoteEdit | null>();
   saveEdit = output<void>();
+  /** The user wants to delete a note, not confirmed yet. */
   deleteNote = output<string>();
   /** Second of the video to go to. */
   seek = output<number>();
@@ -61,7 +57,6 @@ export class NotesComponent {
 
   order = signal<NotesOrder>(this.storage.getAppSettings()?.notesOrder ?? 'newest');
   sortedNotes = computed(() => sortNotes(this.notes(), this.order()));
-  noteToDelete = signal<string | null>(null);
 
   /** Last cursor or selection in an editor (kept while it isn't focused). */
   private editorSelection = signal<EditorSelection | null>(null);
@@ -103,7 +98,6 @@ export class NotesComponent {
     effect(() => {
       this.videoId();
       this.editorSelection.set(null);
-      this.noteToDelete.set(null);
     });
 
     // Stop reading the notes (this panel is the speech owner) when the video is closed.
@@ -143,14 +137,6 @@ export class NotesComponent {
     const order = (event.target as HTMLSelectElement).value as NotesOrder;
     this.order.set(order);
     this.storage.saveAppSettings({ notesOrder: order });
-  }
-
-  confirmDelete() {
-    const id = this.noteToDelete();
-    this.noteToDelete.set(null);
-    if (id === null) return;
-    this.clearStart();
-    this.deleteNote.emit(id);
   }
 
   private clearListPoint() {
