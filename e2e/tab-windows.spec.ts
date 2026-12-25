@@ -391,6 +391,200 @@ test.describe('Tab windows', () => {
   });
 });
 
+/** Makes the windows so narrow that three tabs don't fit, not even shrunk. */
+const NARROW = '.tab-window { min-width: 0 !important; width: 230px !important; }';
+
+async function narrow(page: Page) {
+  await page.addInitScript(css => {
+    if (window !== window.top) return;
+    document.addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), { textContent: css })));
+  }, NARROW);
+}
+
+test.describe('Tabs that do not fit', () => {
+  test.use({ viewport: { width: 1440, height: 1200 } });
+
+  const allLeft = (active: string) => JSON.stringify({
+    language: 'es', tabLayout: { left: { tabs: ['chat', 'notes', 'comments'], active }, right: { tabs: [], active: null } }
+  });
+  const list = (page: Page) => left(page).getByRole('tablist');
+  const scrollLeft = (page: Page) => list(page).evaluate(el => el.scrollLeft);
+  const arrow = (page: Page, side: 'left' | 'right') => left(page).locator(`[data-arrow=${side}]`);
+
+  /** The whole tab is inside the visible part of the row, not under the arrows. */
+  async function expectInView(page: Page, name: string) {
+    await expect.poll(() => tab(page, name).evaluate(el => {
+      const area = el.parentElement!.parentElement!;
+      const box = el.getBoundingClientRect();
+      const { left, right } = area.getBoundingClientRect();
+      const covered = (side: string) => area.querySelector(`[data-arrow=${side}]`)?.getBoundingClientRect().width ?? 0;
+      return box.left >= left + covered('left') - 1 && box.right <= right - covered('right') + 1;
+    })).toBe(true);
+  }
+
+  test('they shrink first, with the icon and the first letters', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 1100 });
+    await setup(page, allLeft('notes'));
+    await page.goto(WATCH);
+    await expectTabs(page, 'AI Chat [My Notes] Comments', '');
+    await left(page).locator('.tab-window').evaluate(el => { el.style.width = '300px'; el.style.minWidth = '0'; });
+    await expect.poll(() => tab(page, 'Comments').locator('span').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    for (const name of ['AI Chat', 'My Notes', 'Comments']) {
+      await expect(tab(page, name)).toHaveAttribute('title', name);
+      expect((await tab(page, name).locator('svg').boundingBox())!.width).toBe(16);
+      expect((await tab(page, name).locator('span').boundingBox())!.width).toBeGreaterThan(40);
+    }
+    expect(await list(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    await expect(page.locator('[data-arrow]')).toHaveCount(0);
+  });
+
+  test('then the row scrolls with the wheel and the arrows, shown only where something is hidden', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 700 });
+    await setup(page, allLeft('chat'));
+    await narrow(page);
+    await page.goto(WATCH);
+    await expect(arrow(page, 'right')).toBeVisible();
+    await expect(arrow(page, 'left')).toHaveCount(0);
+    await tab(page, 'My Notes').hover();
+    await page.mouse.wheel(0, 20);
+    await expect.poll(() => scrollLeft(page)).toBe(20);
+    await expect(arrow(page, 'left')).toBeVisible();
+    await expect(arrow(page, 'right')).toBeVisible();
+    await page.mouse.wheel(0, 500);
+    await expect(arrow(page, 'right')).toHaveCount(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    // At the end, the wheel is for the page again.
+    await page.mouse.wheel(0, 50);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+
+    await arrow(page, 'left').click();
+    await expect.poll(() => scrollLeft(page)).toBe(0);
+    await expect(arrow(page, 'left')).toHaveCount(0);
+    await arrow(page, 'right').click();
+    await expect(arrow(page, 'right')).toHaveCount(0);
+    // The arrows only scroll, and are not tabs.
+    await expectTabs(page, '[AI Chat] My Notes Comments', '');
+    await expect(list(page).locator('[data-arrow]')).toHaveCount(0);
+  });
+
+  test('the selected tab is always in view: opening, keyboard, click, resize and drop', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 700 });
+    await setup(page, allLeft('comments'));
+    await narrow(page);
+    await page.goto(WATCH);
+    await expectInView(page, 'Comments');
+    await tab(page, 'Comments').focus();
+    await page.keyboard.press('Home');
+    await expectInView(page, 'AI Chat');
+    await page.keyboard.press('ArrowRight');
+    await expectInView(page, 'My Notes');
+    await page.keyboard.press('End');
+    await expectInView(page, 'Comments');
+    await page.reload();
+    await expectInView(page, 'Comments');
+
+    await list(page).evaluate(el => { el.scrollLeft = 30; });
+    const box = (await tab(page, 'My Notes').boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + 10);
+    await expectInView(page, 'My Notes');
+
+    await tab(page, 'Comments').click();
+    const width = (px: number) => page.evaluate(w => document.querySelector<HTMLElement>('.tab-window')!.style.setProperty('width', `${w}px`, 'important'), px);
+    await width(400);
+    await expect(page.locator('[data-arrow]')).toHaveCount(0);
+    await width(200);
+    await expect(arrow(page, 'left')).toBeVisible();
+    await expectInView(page, 'Comments');
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test('dragging next to the edge scrolls the row, and the tab goes where it is dropped', async ({ page }) => {
+    await setup(page, allLeft('comments'));
+    await narrow(page);
+    await page.goto(WATCH);
+    await expectInView(page, 'Comments');
+    expect(await scrollLeft(page)).toBeGreaterThan(0);
+    const box = (await list(page).boundingBox())!;
+    await dragTo(page, tab(page, 'Comments'), { x: box.x + 4, y: box.y + 20 });
+    await expect.poll(() => scrollLeft(page)).toBe(0);
+    await page.mouse.move(box.x + 8, box.y + 21, { steps: 3 });
+    await drop(page);
+    await expectTabs(page, '[Comments] AI Chat My Notes', '');
+    await expectInView(page, 'Comments');
+
+    // To the other window and back to the end of the scrolled row.
+    await moveTab(page, 'Comments', body(right(page)));
+    await expectTabs(page, '[AI Chat] My Notes', '[Comments]');
+    await dragTo(page, tab(page, 'Comments'), { x: box.x + box.width / 2, y: box.y + 20 });
+    await page.mouse.move(box.x + box.width - 4, box.y + 20, { steps: 10 });
+    await expect.poll(() => list(page).evaluate(el => el.scrollWidth - el.clientWidth - el.scrollLeft)).toBeLessThan(1);
+    await page.mouse.move(box.x + box.width - 8, box.y + 21, { steps: 3 });
+    await drop(page);
+    await expectTabs(page, 'AI Chat My Notes [Comments]', '');
+    await expectInView(page, 'Comments');
+  });
+
+  test('there is always a free part to move the window, and the arrows do not move it', async ({ page }) => {
+    await setup(page, allLeft('chat'));
+    await narrow(page);
+    await page.goto(WATCH);
+    const panel = left(page).locator('.tab-window');
+    const before = (await panel.boundingBox())!;
+    await dragTo(page, arrow(page, 'right'), { x: before.x + 400, y: before.y + 200 });
+    await page.mouse.up();
+    expect(await panel.boundingBox()).toEqual(before);
+
+    const free = { x: before.x + before.width - 16, y: before.y + 20 };
+    await page.mouse.move(free.x, free.y);
+    await page.mouse.down();
+    await page.mouse.move(free.x + 150, free.y + 60, { steps: 10 });
+    await page.mouse.up();
+    const after = (await panel.boundingBox())!;
+    expect([after.x - before.x, after.y - before.y]).toEqual([150, 60]);
+    await expectTabs(page, '[AI Chat] My Notes Comments', '');
+  });
+
+  for (const width of [375, 1100]) {
+    test(`touch at ${width}px: swiping scrolls the row and holding drags the tab`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: true, isMobile: true });
+      const page = await context.newPage();
+      await setup(page, allLeft('chat'));
+      await narrow(page);
+      await page.goto(WATCH);
+      await expect(arrow(page, 'right')).toBeVisible();
+      const cdp = await context.newCDPSession(page);
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+      const move = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+        for (let i = 1; i <= 15; i++) {
+          await touch('touchMove', from.x + (to.x - from.x) * i / 15, from.y + (to.y - from.y) * i / 15);
+          await page.waitForTimeout(16);
+        }
+      };
+
+      await list(page).evaluate(el => el.scrollIntoView({ block: 'center' }));
+      const from = await center(tab(page, 'My Notes'));
+      await touch('touchStart', from.x, from.y);
+      await move(from, { x: from.x - 100, y: from.y });
+      await touch('touchEnd');
+      await expect(arrow(page, 'right')).toHaveCount(0);
+      await expectTabs(page, '[AI Chat] My Notes Comments', '');
+
+      if (width >= 1024) {
+        const start = await center(tab(page, 'Comments'));
+        await touch('touchStart', start.x, start.y);
+        await page.waitForTimeout(400);
+        const target = (await right(page).locator('.tab-window-body').boundingBox())!;
+        await move(start, { x: target.x + 60, y: target.y + 40 });
+        await expect(page.locator('.cdk-drag-preview')).toBeVisible();
+        await touch('touchEnd');
+        await expectTabs(page, '[AI Chat] My Notes', '[Comments]');
+      }
+      await context.close();
+    });
+  }
+});
+
 for (const path of [WATCH, '/shorts/bbbbbbbbbbb']) {
   test(`mobile: one window with the three tabs, which can't be dragged, at ${path}`, async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
@@ -399,7 +593,8 @@ for (const path of [WATCH, '/shorts/bbbbbbbbbbb']) {
     await page.goto(path);
     await expect(right(page)).toBeHidden();
     await expect.poll(() => tabsOf(left(page))).toBe('[AI Chat] My Notes Comments');
-    // The names fit.
+    // The names fit, with their icons.
+    await expect(page.locator('[role=tab] svg')).toHaveCount(3);
     expect(await page.locator('[role=tab] span').evaluateAll(els => els.every(el => el.scrollWidth <= el.clientWidth))).toBe(true);
     for (const [name, selector] of [['My Notes', 'app-notes'], ['Comments', 'app-comments'], ['AI Chat', 'app-assistant']]) {
       await tab(page, name).click();

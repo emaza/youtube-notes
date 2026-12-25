@@ -38,6 +38,17 @@
 .tab.cdk-drag-placeholder {
   opacity: 0.35;
 }
+.tab-list {
+  scrollbar-width: none;
+}
+/* The CDK disables every gesture on what can be dragged; it is dragged after holding it. */
+.tab-list .tab {
+  touch-action: pan-x !important;
+}
+/* The arrows would hide the list below them from the CDK. */
+.tab-list:is(.cdk-drop-list-dragging, .cdk-drop-list-receiving) ~ .tab-arrow {
+  pointer-events: none;
+}
 /* The CDK resets the padding and the color of the preview. */
 .tab.cdk-drag-preview {
   min-width: max-content;
