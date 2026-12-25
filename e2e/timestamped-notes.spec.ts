@@ -237,7 +237,7 @@ test.describe('Timestamped notes', () => {
     await setup(page, { saved: { [VIDEO_A]: session([note('1', 'uno', 42), note('2', 'dos', null)]) } });
     await page.goto(`/watch?v=${VIDEO_A}`);
     await cards(page).last().getByRole('button', { name: 'Delete' }).click();
-    const modal = page.locator('app-notes app-confirmation-modal');
+    const modal = page.locator('app-confirmation-modal[title="Delete Note"]');
     await modal.getByRole('button', { name: 'Cancel' }).click();
     await expect(cards(page)).toHaveCount(2);
     await cards(page).last().getByRole('button', { name: 'Delete' }).click();
@@ -373,9 +373,9 @@ test.describe('Timestamped notes', () => {
     await setup(page);
     await page.goto(`/watch?v=${VIDEO_A}`);
     await newNote(page).fill('entre pestañas');
-    await page.getByRole('button', { name: 'AI Chat' }).click();
+    await page.getByRole('tab', { name: 'AI Chat' }).click();
     await expect(newNote(page)).toBeHidden();
-    await page.getByRole('button', { name: 'My Notes' }).click();
+    await page.getByRole('tab', { name: 'My Notes' }).click();
     await expect(newNote(page)).toBeVisible();
     await expect(newNote(page)).toHaveValue('entre pestañas');
     await newNote(page).press('Control+Enter');
@@ -390,7 +390,7 @@ for (const path of [`/watch?v=${VIDEO_A}`, `/shorts/${VIDEO_A}`]) {
     await page.goto(path);
     await connected(page);
     await playAt(page, 12);
-    await page.getByRole('button', { name: 'My Notes' }).click();
+    await page.getByRole('tab', { name: 'My Notes' }).click();
     await newNote(page).fill('móvil');
     await page.getByRole('button', { name: 'Save note' }).click();
     await cards(page).getByTitle('Go to 0:12').click();
