@@ -83,41 +83,21 @@
             (notesChange)="workspace.updateNotes($event)"
           ></app-notes>
 
-          <div class="order-3 lg:!block" [class.hidden]="activeMobileTab() !== 'chat'">
-            <button
-              (click)="isChatOpen.set(!isChatOpen())"
-              [attr.aria-expanded]="isChatOpen()"
-              aria-controls="ai-chat"
-              class="hidden lg:flex w-full items-center justify-center gap-2 rounded-lg border border-gray-600 bg-gray-800 py-2.5 text-sm font-medium text-white hover:bg-gray-700 transition-colors"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 4l1.8 5.2L17 11l-5.2 1.8L10 18l-1.8-5.2L3 11l5.2-1.8L10 4zM18 15v5m2.5-2.5h-5" />
-              </svg>
-              Chat with AI
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-gray-400 transition-transform" [class.rotate-180]="isChatOpen()" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 9l6 6 6-6" />
-              </svg>
-            </button>
-            <!-- Collapsed by height instead of display: none, so the chat keeps its scroll position. -->
-            <div
-              id="ai-chat"
-              [ngClass]="isChatOpen() ? 'lg:mt-4' : 'lg:h-0 lg:overflow-hidden lg:invisible'"
-            >
-              <app-assistant
-                class="block w-full h-[70vh] lg:h-[36rem]"
-                [messages]="workspace.messages()"
-                [isThinking]="workspace.isAiThinking()"
-                [isStreaming]="workspace.isStreaming()"
-                [error]="workspace.chatError()"
-                [showSummaryButton]="workspace.showSummaryButton()"
-                [currentLanguage]="workspace.currentLanguage()"
-                [layout]="layout()"
-                (sendMessage)="workspace.sendMessage($event)"
-                (generateSummary)="workspace.generateSummary()"
-                (openSettings)="isSettingsModalOpen.set(true)"
-              ></app-assistant>
-            </div>
-          </div>
+          <app-assistant
+            class="order-3 w-full h-[70vh] lg:!block lg:h-[36rem]"
+            [class.block]="activeMobileTab() === 'chat'"
+            [class.hidden]="activeMobileTab() !== 'chat'"
+            [messages]="workspace.messages()"
+            [isThinking]="workspace.isAiThinking()"
+            [isStreaming]="workspace.isStreaming()"
+            [error]="workspace.chatError()"
+            [showSummaryButton]="workspace.showSummaryButton()"
+            [currentLanguage]="workspace.currentLanguage()"
+            [layout]="layout()"
+            (sendMessage)="workspace.sendMessage($event)"
+            (generateSummary)="workspace.generateSummary()"
+            (openSettings)="isSettingsModalOpen.set(true)"
+          ></app-assistant>
         </div>
 
         <!-- Right Column (Video + Comments) -->

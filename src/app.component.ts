@@ -56,8 +56,6 @@ export class AppComponent {
   
   // Mobile Tabs State (desktop shows the panels in columns instead)
   activeMobileTab = signal<'chat' | 'notes' | 'comments'>('chat');
-  /** Desktop only: the AI chat is folded under its button in the left column. */
-  isChatOpen = signal(false);
   isShort = computed(() => this.workspace.currentVideoType() === 'short');
   layout = computed(() => this.isShort() ? 'short' : 'video');
   
