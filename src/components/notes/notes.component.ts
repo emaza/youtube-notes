@@ -1,78 +1,160 @@
-
-import { Component, ChangeDetectionStrategy, input, output, signal, computed, inject, DestroyRef, viewChild, ElementRef } from '@angular/core';
+import { Component, ChangeDetectionStrategy, input, output, signal, computed, effect, inject, DestroyRef, viewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DragDropModule } from '@angular/cdk/drag-drop';
 import { PersistPanelDirective } from '../../directives/persist-panel.directive';
-import { FormsModule } from '@angular/forms';
 import { markdownToHtml } from '../../utils/markdown';
 import { SpeechService } from '../../services/speech.service';
+import { StorageService } from '../../services/storage.service';
 import { markdownSlice, rangeText } from '../../utils/speech-text';
+import { Note, NoteDraft, NoteEdit, NotesOrder, formatTime, sortNotes } from '../../utils/notes';
 import { SpeechControlsComponent } from '../speech-controls/speech-controls.component';
+import { ConfirmationModalComponent } from '../confirmation-modal/confirmation-modal.component';
+
+// Between notes when they are read together.
+const NOTE_SEPARATOR = '\n\n';
+
+const DRAFT = 'draft';
+
+/** Cursor or selection in the new note's editor (`DRAFT`) or in the one of a note (its id). */
+interface EditorSelection {
+  editor: string;
+  start: number;
+  end: number;
+}
 
 @Component({
   selector: 'app-notes',
   standalone: true,
-  imports: [CommonModule, DragDropModule, FormsModule, PersistPanelDirective, SpeechControlsComponent],
+  imports: [CommonModule, DragDropModule, PersistPanelDirective, SpeechControlsComponent, ConfirmationModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './notes.component.html'
 })
 export class NotesComponent {
-  notes = input.required<string>();
+  /** Saved notes, in creation order. */
+  notes = input.required<Note[]>();
+  draft = input.required<NoteDraft>();
+  /** Note being edited, with its unsaved text. */
+  edit = input<NoteEdit | null>(null);
+  saveFailed = input(false);
+  videoId = input<string | null>(null);
   /** Layout the panel lives in ('video' | 'short'); positions are remembered per layout. */
   layout = input('video');
   /** Settings language, used for the reading voice. */
   language = input('es');
-  notesChange = output<string>();
-  formatted = signal(false);
+
+  draftChange = output<string>();
+  removeDraftTime = output<void>();
+  addNote = output<void>();
+  /** The text of the note being edited, or null to discard the changes. */
+  editChange = output<NoteEdit | null>();
+  saveEdit = output<void>();
+  deleteNote = output<string>();
+  /** Second of the video to go to. */
+  seek = output<number>();
+
   toHtml = markdownToHtml;
+  formatTime = formatTime;
 
   private speech = inject(SpeechService);
-  private editor = viewChild<ElementRef<HTMLTextAreaElement>>('editor');
-  private rendered = viewChild<ElementRef<HTMLElement>>('rendered');
+  private storage = inject(StorageService);
+  private list = viewChild<ElementRef<HTMLElement>>('list');
 
-  /** The editor's cursor or selection (the textarea keeps it while it isn't focused). */
-  private editorSelection = signal<[number, number]>([0, 0]);
+  order = signal<NotesOrder>(this.storage.getAppSettings()?.notesOrder ?? 'newest');
+  sortedNotes = computed(() => sortNotes(this.notes(), this.order()));
+  noteToDelete = signal<string | null>(null);
 
-  /** Notes from the cursor or selection: the editor's, or the one marked in the formatted view. */
+  /** Last cursor or selection in an editor (kept while it isn't focused). */
+  private editorSelection = signal<EditorSelection | null>(null);
+
+  /** Everything that can be read, as shown: the new note and the saved ones, with unsaved changes. */
+  private readable = computed(() => {
+    const edit = this.edit();
+    return [
+      { id: DRAFT, text: this.draft().text },
+      ...this.sortedNotes().map(({ id, text }) => ({ id, text: edit?.id === id ? edit.text : text }))
+    ].filter(n => n.text.trim());
+  });
+  allText = computed(() => this.readable().map(n => n.text).join(NOTE_SEPARATOR));
+
+  /** Notes from the cursor or selection: the one marked in the list, or an editor's. */
   passage = computed(() => {
-    if (!this.formatted()) {
-      const [start, end] = this.editorSelection();
-      return markdownSlice(this.notes(), start, end > start ? end : undefined);
-    }
-    const rendered = this.rendered()?.nativeElement;
+    const list = this.list()?.nativeElement;
     const point = this.speech.startPoint();
-    return rendered && point?.el === rendered ? rangeText(rendered, point.range) : null;
+    // Read again when the list changes, as the marked text may be gone.
+    const all = this.allText();
+    if (list && point?.el === list && list.contains(point.range.startContainer)) return rangeText(list, point.range);
+
+    const selection = this.editorSelection();
+    if (!selection) return null;
+    let offset = 0;
+    for (const { id, text } of this.readable()) {
+      if (id === selection.editor) {
+        const { start, end } = selection;
+        // After typing, the cursor is at the end: nothing to read from there, so everything is read.
+        if (start === end && !text.slice(start).trim()) return null;
+        return markdownSlice(all, offset + start, end > start ? offset + end : undefined);
+      }
+      offset += text.length + NOTE_SEPARATOR.length;
+    }
+    return null;
   });
 
-  toggleFormatted() {
-    this.formatted.set(!this.formatted());
-    // The new editor or rendered view has no cursor of its own yet.
-    this.editorSelection.set([0, 0]);
-  }
-
-  onEditorSelection(event: Event) {
-    const editor = event.target as HTMLTextAreaElement;
-    this.editorSelection.set([editor.selectionStart, editor.selectionEnd]);
-  }
-
-  clearStart() {
-    if (this.formatted()) {
-      this.speech.clearStartPoint();
-    } else {
-      this.editor()?.nativeElement.setSelectionRange(0, 0);
-      this.editorSelection.set([0, 0]);
-    }
-  }
-
   constructor() {
+    effect(() => {
+      this.videoId();
+      this.editorSelection.set(null);
+      this.noteToDelete.set(null);
+    });
+
     // Stop reading the notes (this panel is the speech owner) when the video is closed.
     inject(DestroyRef).onDestroy(() => {
       if (this.speech.speaking() === this) this.speech.stop();
     });
   }
 
-  onNotesInput(event: Event) {
-    const input = event.target as HTMLTextAreaElement;
-    this.notesChange.emit(input.value);
+  onDraftInput(event: Event) {
+    this.draftChange.emit((event.target as HTMLTextAreaElement).value);
+    this.onEditorSelection(event);
+  }
+
+  onEditInput(event: Event, id: string) {
+    this.editChange.emit({ id, text: (event.target as HTMLTextAreaElement).value });
+    this.onEditorSelection(event, id);
+  }
+
+  onEditorSelection(event: Event, editor = DRAFT) {
+    const { selectionStart: start, selectionEnd: end } = event.target as HTMLTextAreaElement;
+    this.clearListPoint();
+    this.editorSelection.set({ editor, start, end });
+  }
+
+  startEdit({ id, text }: Note) {
+    this.clearStart();
+    this.editChange.emit({ id, text });
+  }
+
+  /** Read from the beginning again. */
+  clearStart() {
+    this.clearListPoint();
+    this.editorSelection.set(null);
+  }
+
+  setOrder(event: Event) {
+    const order = (event.target as HTMLSelectElement).value as NotesOrder;
+    this.order.set(order);
+    this.storage.saveAppSettings({ notesOrder: order });
+  }
+
+  confirmDelete() {
+    const id = this.noteToDelete();
+    this.noteToDelete.set(null);
+    if (id === null) return;
+    this.clearStart();
+    this.deleteNote.emit(id);
+  }
+
+  private clearListPoint() {
+    const list = this.list()?.nativeElement;
+    if (list && this.speech.startPoint()?.el === list) this.speech.clearStartPoint();
   }
 }

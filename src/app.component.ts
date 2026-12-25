@@ -6,6 +6,7 @@ import { WorkspaceService } from './services/workspace.service';
 import { SessionListService } from './services/session-list.service';
 import { StorageService, SavedVideoSummary } from './services/storage.service';
 import { PwaService } from './services/pwa.service';
+import { PlayerService } from './services/player.service';
 import { YouTubeSearchService, SearchResult } from './services/youtube-search.service';
 import { ConfirmationModalComponent } from './components/confirmation-modal/confirmation-modal.component';
 import { HeaderComponent } from './components/header/header.component';
@@ -46,6 +47,7 @@ export class AppComponent {
   sessions = inject(SessionListService);
   storageService = inject(StorageService);
   pwaService = inject(PwaService);
+  player = inject(PlayerService);
   search = inject(YouTubeSearchService);
 
   // Local UI State

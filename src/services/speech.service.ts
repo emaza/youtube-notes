@@ -148,6 +148,8 @@ export class SpeechService {
   }
 
   private onSelectionChange() {
+    // Text fields handle their own cursor; here they'd look like a click on the text around them.
+    if (document.activeElement instanceof HTMLTextAreaElement) return;
     const selection = document.getSelection();
     if (!selection?.rangeCount) return;
     const range = selection.getRangeAt(0);
