@@ -6,7 +6,7 @@ import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { PersistPanelDirective } from '../../directives/persist-panel.directive';
 import { TabId } from '../../utils/tab-layout';
 
-const TAB_LABELS: Record<TabId, string> = { chat: 'AI Chat', notes: 'My Notes', comments: 'Comments' };
+const TAB_LABELS: Record<TabId, string> = { chat: 'AI Chat', notes: 'My Notes', comments: 'Comments', transcript: 'Transcript' };
 
 // Width of the arrows over the ends of the tabs, plus a gap.
 const ARROW_SPACE = 28;

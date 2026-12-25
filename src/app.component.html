@@ -150,6 +150,9 @@
           [active]="isActive('comments')"
           [videoId]="workspace.videoId()!"
         ></app-comments>
+
+        <!-- Without content yet. -->
+        <div appTabPanel="transcript" [active]="isActive('transcript')"></div>
       </div>
     } @else if (!search.active() && sessions.savedVideos().length === 0) {
       <div class="text-center py-16">

@@ -1,4 +1,4 @@
-export const TAB_IDS = ['chat', 'notes', 'comments'] as const;
+export const TAB_IDS = ['chat', 'notes', 'comments', 'transcript'] as const;
 export type TabId = (typeof TAB_IDS)[number];
 
 export const WINDOW_IDS = ['left', 'right'] as const;
@@ -15,10 +15,13 @@ export type TabLayout = Record<WindowId, TabWindow>;
 
 export const DEFAULT_TAB_LAYOUT: TabLayout = {
   left: { tabs: ['chat', 'notes'], active: 'notes' },
-  right: { tabs: ['comments'], active: 'comments' }
+  right: { tabs: ['comments', 'transcript'], active: 'comments' }
 };
 
-/** The saved layout, or the default one if it isn't valid (e.g. a tab is missing or repeated). */
+/**
+ * The saved layout, or the default one if it isn't valid (e.g. a tab is repeated). A single missing
+ * tab is one added to the app since it was saved: it goes last in its default window.
+ */
 export function normalizeTabLayout(saved: unknown): TabLayout {
   const windows = WINDOW_IDS.map(id => (saved as Partial<TabLayout> | null | undefined)?.[id]);
   const validWindows = windows.every(w =>
@@ -27,9 +30,14 @@ export function normalizeTabLayout(saved: unknown): TabLayout {
   if (!validWindows) return DEFAULT_TAB_LAYOUT;
 
   const tabs = windows.flatMap(w => w!.tabs);
-  if (tabs.length !== TAB_IDS.length || !TAB_IDS.every(id => tabs.includes(id))) return DEFAULT_TAB_LAYOUT;
+  const missing = TAB_IDS.filter(id => !tabs.includes(id));
+  if (missing.length > 1 || tabs.length + missing.length !== TAB_IDS.length) return DEFAULT_TAB_LAYOUT;
 
-  const [left, right] = windows.map(w => ({ tabs: [...w!.tabs], active: w!.active }));
+  const [left, right] = WINDOW_IDS.map((id, i) => {
+    const { tabs, active } = windows[i]!;
+    const added = missing.filter(tab => DEFAULT_TAB_LAYOUT[id].tabs.includes(tab));
+    return { tabs: [...tabs, ...added], active: active ?? added[0] ?? null };
+  });
   return { left, right };
 }
 
