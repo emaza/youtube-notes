@@ -1,21 +1,18 @@
 
-<main class="min-h-screen bg-gray-900 text-gray-100 font-sans p-4 sm:p-6 lg:p-8 select-none flex flex-col lg:h-screen lg:overflow-hidden h-auto">
-  <div class="max-w-[1600px] mx-auto w-full lg:h-full h-auto flex flex-col">
-    
-    <!-- Header (Non-scrolling on desktop, scrolling on mobile) -->
-    <div class="shrink-0 mb-4">
-      <app-header
-        [value]="workspace.youtubeUrl() || search.query()"
-        [searchFilters]="search.filters()"
-        (urlChange)="onUrlChange($event)"
-        (search)="onSearch($event)"
-        (clearUrl)="goHome()"
-        (openSettings)="isSettingsModalOpen.set(true)"
-      ></app-header>
-    </div>
+<main class="min-h-screen bg-gray-900 text-gray-100 font-sans select-none">
+  <app-header
+    [value]="workspace.youtubeUrl() || search.query()"
+    [searchFilters]="search.filters()"
+    (urlChange)="onUrlChange($event)"
+    (search)="onSearch($event)"
+    (clearUrl)="goHome()"
+    (openSettings)="isSettingsModalOpen.set(true)"
+  ></app-header>
+
+  <div class="max-w-[1320px] mx-auto w-full px-4 sm:px-6 py-6 lg:py-8">
 
     @if (!workspace.videoId() && search.filters(); as filters) {
-      <div class="flex-grow overflow-y-auto pr-2 custom-scrollbar">
+      <div>
         <app-search-results
           [filters]="filters"
           [page]="search.page()"
@@ -35,7 +32,7 @@
     }
 
     @if (!workspace.videoId() && !search.active() && sessions.savedVideos().length > 0) {
-      <div class="flex-grow overflow-y-auto pr-2 custom-scrollbar">
+      <div>
         <app-session-list
           [videos]="sessions.paginatedVideos()"
           [currentPage]="sessions.currentPage()"
@@ -53,49 +50,45 @@
 
     <!-- Content Area -->
     @if (workspace.videoId()) {
-      <div class="flex-grow flex flex-col lg:grid lg:grid-cols-3 gap-4 lg:gap-6 min-h-0">
-        
-        <!-- Left Column (Video + Notes) -->
-        <div 
-          class="lg:col-span-2 flex flex-col gap-4 min-h-0 lg:h-full"
-          [ngClass]="isShort() ? 'lg:flex-row lg:[container-type:size]' : ''"
-          [class.hidden]="activeMobileTab() === 'chat' && false" 
-        > 
-        <!-- Note: We keep left column always visible on mobile now because it contains the Video and Tabs. 
-             We toggle the Notes block visibility inside. -->
-          
-          <!-- Video Player Container -->
-          <!-- Shorts: 9:16 player. Its width is derived from the available height (minus the
-               player's header/footer) so it fills the column height on desktop. -->
-          <div
-            class="shrink-0"
-            [ngClass]="isShort()
-              ? 'mx-auto w-[min(100%,calc((85vh_-_49px)*9/16))] lg:mx-0 lg:w-[calc((100cqh_-_85px)*9/16)]'
-              : 'w-full h-[250px] sm:h-[350px] lg:h-[400px]'"
-          >
-            <app-video-player
-              class="w-full block"
-              [class.h-full]="!isShort()"
-              [videoId]="workspace.videoId()"
-              [title]="workspace.currentVideoTitle()"
-              [isShort]="isShort()"
-            ></app-video-player>
-          </div>
+      <!-- Breadcrumb: saved videos / open video, with its channel below -->
+      <div class="mb-6">
+        <div class="flex items-baseline gap-2 sm:gap-3 text-lg sm:text-2xl min-w-0">
+          <button (click)="goHome()" class="shrink-0 text-gray-400 hover:text-white transition-colors">My videos</button>
+          <span class="text-gray-600" aria-hidden="true">/</span>
+          <h1 class="font-bold text-white truncate min-w-0" [title]="workspace.currentVideoTitle()">{{ workspace.currentVideoTitle() || 'Video' }}</h1>
+        </div>
+        @if (workspace.currentChannelTitle(); as channel) {
+          @if (workspace.currentChannelUrl(); as channelUrl) {
+            <a [href]="channelUrl" target="_blank" rel="noopener noreferrer" class="text-sm text-gray-400 hover:text-white hover:underline">{{ channel }}</a>
+          } @else {
+            <span class="text-sm text-gray-400">{{ channel }}</span>
+          }
+        }
+      </div>
 
-          <!-- Mobile Tabs Navigation (Draggable) -->
+      <!-- Desktop: notes or AI chat on the left (1/3), video and comments on the right (2/3).
+           Mobile: the column wrappers disappear (display: contents) and everything is a single
+           column: video, tabs and the panel of the active tab. -->
+      <div class="relative flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-6 lg:items-start">
+
+        <!-- Left Column (Tabs + Notes / AI Chat) -->
+        <!-- The panel of the inactive tab is only made invisible (not display: none), so it keeps
+             its scroll position. -->
+        <div class="contents lg:relative lg:flex lg:flex-col lg:gap-4">
+          <!-- Tabs (Draggable). Desktop: switch between notes and chat, as comments are always visible. -->
           <div 
             cdkDrag
-            [appPersistPanel]="'mobile-tabs:' + layout()"
+            [appPersistPanel]="'tabs:' + layout()"
             cdkDragBoundary="body"
-            class="flex lg:hidden bg-gray-800 p-1 rounded-lg shrink-0 sticky top-0 z-[60] shadow-md items-center gap-1 border border-gray-700 w-full"
+            class="order-2 flex bg-gray-800 p-1 rounded-lg shrink-0 sticky lg:relative top-0 z-[60] shadow-md items-center gap-1 border border-gray-700 w-full"
           >
             <button 
-              (click)="activeMobileTab.set('chat')"
+              (click)="activeTab.set('chat')"
               class="flex-1 py-2 text-sm font-medium rounded-md transition-all duration-200 flex items-center justify-center gap-2"
-              [class.bg-gray-700]="activeMobileTab() === 'chat'"
-              [class.text-white]="activeMobileTab() === 'chat'"
-              [class.text-gray-400]="activeMobileTab() !== 'chat'"
-              [class.shadow-sm]="activeMobileTab() === 'chat'"
+              [class.bg-gray-700]="activeTab() === 'chat'"
+              [class.text-white]="activeTab() === 'chat'"
+              [class.text-gray-400]="activeTab() !== 'chat'"
+              [class.shadow-sm]="activeTab() === 'chat'"
             >
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                 <path d="M13 6a3 3 0 11-6 0 3 3 0 016 0zM18 8a2 2 0 11-4 0 2 2 0 014 0zM14 15a4 4 0 00-8 0v3h8v-3zM6 8a2 2 0 11-4 0 2 2 0 014 0zM16 18v-3a5.972 5.972 0 00-.75-2.906A3.005 3.005 0 0119 15v3h-3zM4.75 12.094A5.973 5.973 0 004 15v3H1v-3a3 3 0 013.75-2.906z" />
@@ -103,12 +96,12 @@
               AI Chat
             </button>
             <button 
-              (click)="activeMobileTab.set('notes')"
+              (click)="activeTab.set('notes')"
               class="flex-1 py-2 text-sm font-medium rounded-md transition-all duration-200 flex items-center justify-center gap-2"
-              [class.bg-gray-700]="activeMobileTab() === 'notes'"
-              [class.text-white]="activeMobileTab() === 'notes'"
-              [class.text-gray-400]="activeMobileTab() !== 'notes'"
-              [class.shadow-sm]="activeMobileTab() === 'notes'"
+              [class.bg-gray-700]="activeTab() === 'notes'"
+              [class.text-white]="activeTab() === 'notes'"
+              [class.text-gray-400]="activeTab() !== 'notes'"
+              [class.shadow-sm]="activeTab() === 'notes'"
             >
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                 <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clip-rule="evenodd" />
@@ -116,12 +109,12 @@
               My Notes
             </button>
             <button 
-              (click)="activeMobileTab.set('comments')"
-              class="flex-1 py-2 text-sm font-medium rounded-md transition-all duration-200 flex items-center justify-center gap-2"
-              [class.bg-gray-700]="activeMobileTab() === 'comments'"
-              [class.text-white]="activeMobileTab() === 'comments'"
-              [class.text-gray-400]="activeMobileTab() !== 'comments'"
-              [class.shadow-sm]="activeMobileTab() === 'comments'"
+              (click)="activeTab.set('comments')"
+              class="flex-1 py-2 text-sm font-medium rounded-md transition-all duration-200 flex lg:hidden items-center justify-center gap-2"
+              [class.bg-gray-700]="activeTab() === 'comments'"
+              [class.text-white]="activeTab() === 'comments'"
+              [class.text-gray-400]="activeTab() !== 'comments'"
+              [class.shadow-sm]="activeTab() === 'comments'"
             >
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                 <path fill-rule="evenodd" d="M18 10c0 3.866-3.582 7-8 7a8.841 8.841 0 01-4.083-.98L2 17l1.338-3.123C2.493 12.767 2 11.434 2 10c0-3.866 3.582-7 8-7s8 3.134 8 7zM7 9H5v2h2V9zm8 0h-2v2h2V9zM9 9h2v2H9V9z" clip-rule="evenodd" />
@@ -137,44 +130,18 @@
             </div>
           </div>
 
-          <!-- Notes / Comments Panel -->
-          <!-- Desktop: side by side (1/3 notes, 2/3 comments); for shorts, stacked next to the
-               player (comments on top). Mobile: one tab at a time, fixed height (70vh) -->
-          <div 
-            class="min-h-0 lg:h-full lg:flex-grow h-[70vh] lg:h-auto lg:!grid lg:gap-4" 
-            [ngClass]="isShort() ? 'lg:grid-rows-5 lg:min-w-0' : 'lg:grid-cols-3'"
-            [class.hidden]="activeMobileTab() === 'chat'"
-          >
-            <app-notes
-              class="w-full h-full min-h-0 lg:!block"
-              [ngClass]="isShort() ? 'lg:row-span-2' : 'lg:col-span-1'"
-              [class.block]="activeMobileTab() === 'notes'"
-              [class.hidden]="activeMobileTab() !== 'notes'"
-              [notes]="workspace.notes()"
-              [layout]="layout()"
-              [language]="workspace.currentLanguage()"
-              (notesChange)="workspace.updateNotes($event)"
-            ></app-notes>
+          <app-notes
+            class="order-3 block w-full h-[70vh] lg:h-[36rem]"
+            [ngClass]="activeTab() === 'notes' ? '' : 'absolute invisible'"
+            [notes]="workspace.notes()"
+            [layout]="layout()"
+            [language]="workspace.currentLanguage()"
+            (notesChange)="workspace.updateNotes($event)"
+          ></app-notes>
 
-            <app-comments
-              class="w-full h-full min-h-0 lg:!block"
-              [ngClass]="isShort() ? 'lg:row-span-3 lg:order-first' : 'lg:col-span-2'"
-              [class.block]="activeMobileTab() === 'comments'"
-              [class.hidden]="activeMobileTab() !== 'comments'"
-              [videoId]="workspace.videoId()!"
-              [layout]="layout()"
-            ></app-comments>
-          </div>
-        </div>
-
-        <!-- Right Column (AI Chat) -->
-        <!-- Desktop: Flex col. Mobile: Fixed height (70vh) -->
-        <div 
-          class="lg:col-span-1 min-h-0 lg:h-full flex flex-col lg:!flex h-[70vh] lg:h-auto" 
-          [class.hidden]="activeMobileTab() !== 'chat'"
-        >
           <app-assistant
-            class="w-full h-full block"
+            class="order-3 block w-full h-[70vh] lg:h-[36rem]"
+            [ngClass]="activeTab() === 'chat' ? '' : 'absolute invisible'"
             [messages]="workspace.messages()"
             [isThinking]="workspace.isAiThinking()"
             [isStreaming]="workspace.isStreaming()"
@@ -188,6 +155,30 @@
           ></app-assistant>
         </div>
 
+        <!-- Right Column (Video + Comments) -->
+        <!-- Shorts: 9:16 player sized to fit the window height, with the comments next to it. -->
+        <div
+          class="contents lg:flex lg:gap-6 [--short-w:min(24rem,calc((100vh-14rem)*9/16))]"
+          [ngClass]="isShort() ? 'lg:flex-row' : 'lg:flex-col'"
+        >
+          <app-video-player
+            class="order-1 block shrink-0"
+            [ngClass]="isShort() ? 'mx-auto w-[min(100%,calc(85vh*9/16))] lg:mx-0 lg:w-(--short-w)' : 'w-full'"
+            [videoId]="workspace.videoId()"
+            [title]="workspace.currentVideoTitle()"
+            [isShort]="isShort()"
+          ></app-video-player>
+
+          <app-comments
+            class="order-3 w-full h-[70vh] lg:!block"
+            [ngClass]="isShort() ? 'lg:flex-1 lg:min-w-0 lg:h-[calc(var(--short-w)*16/9+1.75rem)]' : 'lg:h-[32rem]'"
+            [class.block]="activeTab() === 'comments'"
+            [class.hidden]="activeTab() !== 'comments'"
+            [videoId]="workspace.videoId()!"
+            [layout]="layout()"
+          ></app-comments>
+        </div>
+
       </div>
     } @else if (!search.active() && sessions.savedVideos().length === 0) {
       <div class="text-center py-16">
@@ -196,6 +187,7 @@
         </svg>
         <h3 class="mt-2 text-sm font-semibold text-gray-300">No Video Loaded</h3>
         <p class="mt-1 text-sm text-gray-500">Paste a YouTube video or Shorts link above, or search for videos, to get started.</p>
+        <p class="mt-1 text-sm text-gray-500">Watch, summarize, and chat with AI about YouTube videos. All in one place.</p>
       </div>
     }
 

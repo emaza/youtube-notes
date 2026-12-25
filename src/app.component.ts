@@ -1,5 +1,5 @@
 
-import { Component, ChangeDetectionStrategy, signal, inject, computed } from '@angular/core';
+import { Component, ChangeDetectionStrategy, signal, inject, computed, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DragDropModule } from '@angular/cdk/drag-drop';
 import { WorkspaceService } from './services/workspace.service';
@@ -54,13 +54,27 @@ export class AppComponent {
   isSettingsModalOpen = signal(false);
   importStatusMessage = signal<string | null>(null);
   
-  // Mobile Tabs State (on desktop chat, notes and comments are all visible)
-  activeMobileTab = signal<'chat' | 'notes' | 'comments'>('chat');
+  // Tabs State. Desktop has no comments tab (they are always visible below the video) and starts
+  // on the notes.
+  private desktop = window.matchMedia('(min-width: 1024px)');
+  activeTab = signal<'chat' | 'notes' | 'comments'>(this.desktop.matches ? 'notes' : 'chat');
   isShort = computed(() => this.workspace.currentVideoType() === 'short');
   layout = computed(() => this.isShort() ? 'short' : 'video');
   
   // Constants
   availableLanguages = LANGUAGES;
+
+  constructor() {
+    this.desktop.addEventListener('change', ({ matches }) => {
+      if (matches && this.activeTab() === 'comments') this.activeTab.set('notes');
+    });
+
+    // The whole page scrolls: opening a video from down a list must start at the top.
+    effect(() => {
+      this.workspace.videoId();
+      window.scrollTo(0, 0);
+    });
+  }
 
   // --- Handlers ---
 
