@@ -1,7 +1,5 @@
 import { Component, ChangeDetectionStrategy, input, signal, effect, inject, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { DragDropModule } from '@angular/cdk/drag-drop';
-import { PersistPanelDirective } from '../../directives/persist-panel.directive';
 import { YouTubeCommentsService, YouTubeComment, CommentsOrder } from '../../services/youtube-comments.service';
 
 interface RepliesState {
@@ -15,7 +13,7 @@ interface RepliesState {
 @Component({
   selector: 'app-comments',
   standalone: true,
-  imports: [CommonModule, DragDropModule, PersistPanelDirective],
+  imports: [CommonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './comments.component.html'
 })
@@ -23,8 +21,6 @@ export class CommentsComponent {
   private commentsService = inject(YouTubeCommentsService);
 
   videoId = input.required<string>();
-  /** Layout the panel lives in ('video' | 'short'); positions are remembered per layout. */
-  layout = input('video');
 
   readonly orderOptions: { value: CommentsOrder; label: string }[] = [
     { value: 'relevance', label: 'Relevant' },

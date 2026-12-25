@@ -56,6 +56,8 @@ export class SpeechService {
   readonly paused = signal(false);
   /** Kept when the selection moves elsewhere (e.g. to the Play button). */
   readonly startPoint = signal<SpeechStartPoint | null>(null);
+  /** The clicked word, highlighted. */
+  private markedWord: Range | null = null;
 
   /** Voices installed in the browser; they load asynchronously (see `voiceschanged`). */
   readonly voices = signal<SpeechSynthesisVoice[]>([]);
@@ -147,6 +149,11 @@ export class SpeechService {
     this.markStart(null);
   }
 
+  /** Ranges to keep when the text they are in is moved around the page. */
+  startRanges(): Range[] {
+    return [this.startPoint()?.range, this.markedWord].filter(range => !!range);
+  }
+
   private onSelectionChange() {
     // Text fields handle their own cursor; here they'd look like a click on the text around them.
     if (document.activeElement instanceof HTMLTextAreaElement) return;
@@ -162,6 +169,7 @@ export class SpeechService {
   }
 
   private markStart(word: Range | null) {
+    this.markedWord = word;
     if (typeof CSS === 'undefined' || !CSS.highlights) return;
     if (word) CSS.highlights.set(START_HIGHLIGHT, new Highlight(word));
     else CSS.highlights.delete(START_HIGHLIGHT);
