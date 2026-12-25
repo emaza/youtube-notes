@@ -134,9 +134,19 @@
             class="order-3 block w-full h-[70vh] lg:h-[36rem]"
             [ngClass]="activeTab() === 'notes' ? '' : 'absolute invisible'"
             [notes]="workspace.notes()"
+            [draft]="workspace.noteDraft()"
+            [edit]="workspace.noteEdit()"
+            [saveFailed]="workspace.notesSaveFailed()"
+            [videoId]="workspace.videoId()"
             [layout]="layout()"
             [language]="workspace.currentLanguage()"
-            (notesChange)="workspace.updateNotes($event)"
+            (draftChange)="workspace.updateNoteDraft($event)"
+            (removeDraftTime)="workspace.removeNoteDraftTime()"
+            (addNote)="workspace.addNote()"
+            (editChange)="workspace.updateNoteEdit($event)"
+            (saveEdit)="workspace.saveNoteEdit()"
+            (deleteNote)="workspace.deleteNote($event)"
+            (seek)="player.seekTo($event)"
           ></app-notes>
 
           <app-assistant

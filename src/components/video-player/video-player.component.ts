@@ -1,8 +1,9 @@
 
-import { Component, ChangeDetectionStrategy, input, computed } from '@angular/core';
+import { Component, ChangeDetectionStrategy, input, computed, effect, inject, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DragDropModule } from '@angular/cdk/drag-drop';
 import { PersistPanelDirective } from '../../directives/persist-panel.directive';
+import { PlayerService } from '../../services/player.service';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 
 @Component({
@@ -16,6 +17,7 @@ export class VideoPlayerComponent {
   videoId = input.required<string | null>();
   title = input<string>('');
   isShort = input(false);
+  player = inject(PlayerService);
 
   sanitizedUrl = computed(() => {
     const id = this.videoId();
@@ -28,5 +30,8 @@ export class VideoPlayerComponent {
     return this.sanitizer.bypassSecurityTrustResourceUrl(embedUrl.toString());
   });
 
-  constructor(private sanitizer: DomSanitizer) {}
+  constructor(private sanitizer: DomSanitizer) {
+    effect(() => this.player.reset(this.videoId()));
+    inject(DestroyRef).onDestroy(() => this.player.reset(null));
+  }
 }

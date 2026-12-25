@@ -9,6 +9,8 @@
   <div class="w-full relative bg-black min-h-0" [ngClass]="isShort() ? 'aspect-[9/16] flex-none' : 'aspect-video flex-auto'">
     @if(sanitizedUrl(); as url) {
       <iframe 
+        #frame
+        (load)="player.connect(frame)"
         class="absolute top-0 left-0 w-full h-full pointer-events-auto" 
         [src]="url" 
         [title]="title() || 'YouTube video player'"

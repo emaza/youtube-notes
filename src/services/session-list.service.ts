@@ -67,7 +67,7 @@ export class SessionListService {
   /** Saves a video as an empty session (no notes or chat yet) without opening it. */
   save(videoId: string, title: string, channelTitle: string, channelUrl: string) {
     if (this.storageService.getVideoData(videoId)) return;
-    this.storageService.saveVideoData(videoId, title, '', [], channelTitle, channelUrl, 'video');
+    this.storageService.saveVideoData(videoId, { title, channelTitle, channelUrl, notes: [], messages: [], type: 'video' });
     this.refresh();
   }
 

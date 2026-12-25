@@ -3,6 +3,9 @@
 Mira vídeos de YouTube, toma notas y chatea con Gemini sobre ellos. Las notas y
 conversaciones se guardan en el navegador (localStorage) y se pueden exportar/importar.
 
+Cada nota guarda el segundo del vídeo en el que empezaste a escribirla; al pulsar esa marca,
+el vídeo salta a ese momento.
+
 ## Arquitectura
 
 ```

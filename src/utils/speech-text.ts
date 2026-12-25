@@ -19,8 +19,14 @@ export interface SpeechPassage {
   toEnd: boolean;
 }
 
-/** Plain text of an element, keeping block boundaries as line breaks. */
+/**
+ * Plain text of an element, keeping block boundaries as line breaks. Parts marked with
+ * `data-speech-skip` (buttons, dates...) are left out. It modifies the element: pass a copy.
+ */
 export function elementToText(el: HTMLElement): string {
+  el.querySelectorAll('[data-speech-skip]').forEach(node => node.remove());
+  // A note being edited among the read ones.
+  el.querySelectorAll('textarea').forEach(node => node.replaceWith(`${markdownToText(node.value)}\n`));
   el.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, br, tr, pre, blockquote').forEach(node => node.append('\n'));
   return el.textContent ?? '';
 }
