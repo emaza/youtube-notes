@@ -20,6 +20,16 @@ import { TranscriptComponent } from './components/transcript/transcript.componen
 import { SearchResultsComponent } from './components/search-results/search-results.component';
 import { TabWindowComponent } from './components/tab-window/tab-window.component';
 import { TabPanelDirective } from './directives/tab-panel.directive';
+import { BreadcrumbComponent } from './components/breadcrumb/breadcrumb.component';
+import { FoldersPageComponent } from './components/folders-page/folders-page.component';
+import { FolderPageComponent } from './components/folder-page/folder-page.component';
+import { FolderNameModalComponent } from './components/folder-name-modal/folder-name-modal.component';
+import { AddVideoModalComponent } from './components/add-video-modal/add-video-modal.component';
+import { MoveVideoModalComponent } from './components/move-video-modal/move-video-modal.component';
+import { DeleteFolderModalComponent } from './components/delete-folder-modal/delete-folder-modal.component';
+import { FolderService } from './services/folder.service';
+import { FolderDialogsService } from './services/folder-dialogs.service';
+import { BrowserUrlService } from './services/browser-url.service';
 import { SpeechService } from './services/speech.service';
 import { TranscriptStoreService } from './services/transcript-store.service';
 import { TabLayoutService } from './services/tab-layout.service';
@@ -27,6 +37,7 @@ import { TAB_IDS, TabId, TabLayout, WindowId } from './utils/tab-layout';
 import { moveElement } from './utils/move-element';
 import { buildVideoUrl, watchUrl } from './utils/youtube';
 import { SearchFilters, normalizeFilters } from './utils/search';
+import { plural } from './utils/plural';
 import { LANGUAGES } from './utils/languages';
 
 @Component({
@@ -47,7 +58,14 @@ import { LANGUAGES } from './utils/languages';
     TranscriptComponent,
     SearchResultsComponent,
     TabWindowComponent,
-    TabPanelDirective
+    TabPanelDirective,
+    BreadcrumbComponent,
+    FoldersPageComponent,
+    FolderPageComponent,
+    FolderNameModalComponent,
+    AddVideoModalComponent,
+    MoveVideoModalComponent,
+    DeleteFolderModalComponent
   ],
 })
 export class AppComponent {
@@ -59,9 +77,18 @@ export class AppComponent {
   player = inject(PlayerService);
   search = inject(YouTubeSearchService);
   tabLayout = inject(TabLayoutService);
+  folderService = inject(FolderService);
+  dialogs = inject(FolderDialogsService);
+  private browserUrl = inject(BrowserUrlService);
   private transcriptStore = inject(TranscriptStoreService);
   private speech = inject(SpeechService);
   private injector = inject(Injector);
+
+  /** The page of folders being shown, if any. */
+  folders = this.browserUrl.folders;
+  isHome = computed(() => !this.workspace.videoId() && !this.search.active() && !this.folders());
+  /** Folder of the open video. */
+  videoFolder = computed(() => this.folderService.folderOf(this.workspace.videoId()));
 
   // Local UI State
   isDeleteModalOpen = signal(false);
@@ -104,9 +131,10 @@ export class AppComponent {
       this.noteToDelete.set(null);
     });
 
-    // The whole page scrolls: opening a video from down a list must start at the top.
+    // The whole page scrolls: opening a video or a folder from down a list must start at the top.
     effect(() => {
       this.workspace.videoId();
+      this.folders();
       window.scrollTo(0, 0);
     });
   }
@@ -150,6 +178,13 @@ export class AppComponent {
     this.workspace.resetWorkspace();
   }
 
+  /** Without an id, the page with all of them. */
+  openFolder(id: string | null) {
+    this.search.clear(false);
+    this.workspace.closeVideo();
+    this.browserUrl.showFolders(id);
+  }
+
   onSearch(filters: SearchFilters) {
     if (!normalizeFilters(filters)) return;
     this.workspace.closeVideo();
@@ -177,7 +212,7 @@ export class AppComponent {
   confirmDelete() {
     const id = this.videoToDeleteId();
     if (id) {
-      this.workspace.deleteVideo(id);
+      this.workspace.deleteVideos([id]);
     }
     this.isDeleteModalOpen.set(false);
     this.videoToDeleteId.set(null);
@@ -204,7 +239,7 @@ export class AppComponent {
         return;
       }
     }
-    const data = this.storageService.getBackupData(transcripts);
+    const data = this.storageService.getBackupData(transcripts, this.folderService.getBackup());
     const blob = new Blob([data], { type: 'application/json' });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -234,13 +269,16 @@ export class AppComponent {
         
         let restored = `${count} sessions`;
         let warning = '';
+        const folders = this.folderService.restore(this.storageService.getBackupFolders(content), this.sessions.savedIds());
+        if (folders === null) warning += ' The folders could not be saved.';
         try {
           const transcripts = await this.transcriptStore.restore(this.storageService.getBackupTranscripts(content));
-          if (transcripts) restored += ` and ${transcripts} transcripts`;
+          if (transcripts) restored += `${folders ? ',' : ' and'} ${transcripts} transcripts`;
         } catch (error) {
           console.error('Error restoring the transcripts', error);
-          warning = ' The transcripts could not be saved.';
+          warning += ' The transcripts could not be saved.';
         }
+        if (folders) restored += ` and ${plural(folders, 'folder')}`;
         this.importStatusMessage.set(`Successfully restored ${restored}.${warning}`);
         
         // Reload current session if active

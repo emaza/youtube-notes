@@ -1,0 +1,21 @@
+<app-modal heading="Move to folder" (close)="close.emit()">
+  <p class="mb-3 truncate text-gray-400" [title]="title()">{{ title() }}</p>
+
+  <div role="radiogroup" aria-label="Folder" class="max-h-72 space-y-1 overflow-y-auto">
+    <label class="choice">
+      <input type="radio" name="folder" [checked]="selected() === null" (change)="selected.set(null)" class="accent-purple-500">
+      <span class="italic text-gray-400">No folder</span>
+    </label>
+    @for (folder of folders.folders(); track folder.id) {
+      <label class="choice">
+        <input type="radio" name="folder" [checked]="selected() === folder.id" (change)="selected.set(folder.id)" class="accent-purple-500">
+        <span class="truncate">{{ folder.name }}</span>
+      </label>
+    }
+  </div>
+
+  <button type="button" (click)="newFolder.emit()" class="mt-3 text-purple-400 hover:text-purple-300 hover:underline">+ New folder…</button>
+
+  <button modalActions type="button" (click)="close.emit()" class="btn-secondary">Cancel</button>
+  <button modalActions type="button" (click)="move()" class="btn-primary">Move</button>
+</app-modal>

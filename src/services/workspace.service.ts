@@ -1,13 +1,13 @@
 import { Injectable, signal, computed, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
 import { GeminiService, ChatMessage } from './gemini.service';
 import { StorageService, VideoType } from './storage.service';
 import { PlayerService } from './player.service';
 import { TranscriptStoreService } from './transcript-store.service';
 import { SessionListService } from './session-list.service';
 import { BrowserUrlService } from './browser-url.service';
-import { extractVideoId, buildVideoUrl, watchUrl } from '../utils/youtube';
+import { FolderService } from './folder.service';
+import { VideoMetadataService } from './video-metadata.service';
+import { extractVideoId, buildVideoUrl, videoTypeOf, watchUrl } from '../utils/youtube';
 import { EMPTY_DRAFT, Note, NoteDraft, NoteEdit, newNoteId } from '../utils/notes';
 import { DEFAULT_LANGUAGE, isSupportedLanguage } from '../utils/languages';
 
@@ -16,13 +16,14 @@ import { DEFAULT_LANGUAGE, isSupportedLanguage } from '../utils/languages';
   providedIn: 'root'
 })
 export class WorkspaceService {
-  private http: HttpClient = inject(HttpClient);
   private geminiService = inject(GeminiService);
   private storageService = inject(StorageService);
   private sessions = inject(SessionListService);
   private browserUrl = inject(BrowserUrlService);
   private player = inject(PlayerService);
   private transcriptStore = inject(TranscriptStoreService);
+  private folders = inject(FolderService);
+  private metadata = inject(VideoMetadataService);
 
   // --- State ---
 
@@ -107,6 +108,7 @@ export class WorkspaceService {
   closeVideo() {
     this.youtubeUrl.set('');
     this.resetWorkspace(false);
+    this.sessions.refresh();
   }
 
   async loadVideo(url: string, knownTitle?: string, knownType?: VideoType) {
@@ -115,8 +117,7 @@ export class WorkspaceService {
     // Determine Type logic
     // We check URL pattern, but we don't set the signal yet if it's a new video
     // because resetWorkspace() below would overwrite it to 'video'.
-    const isShort = url.includes('/shorts/');
-    const finalType = knownType || (isShort ? 'short' : 'video');
+    const finalType = knownType || videoTypeOf(url);
 
     const vId = this.videoId();
     if (!vId) {
@@ -152,6 +153,8 @@ export class WorkspaceService {
     // Metadata Fetch if missing
     if (!this.currentVideoTitle() || !this.currentChannelTitle()) {
       await this.fetchMetadata(vId);
+      // Another video was opened meanwhile.
+      if (this.videoId() !== vId) return;
     }
 
     // Start Session
@@ -167,6 +170,7 @@ export class WorkspaceService {
     if (clearUrl) {
       this.youtubeUrl.set('');
       this.browserUrl.clear();
+      this.sessions.refresh();
     }
     this.messages.set([]);
     this.notes.set([]);
@@ -182,11 +186,15 @@ export class WorkspaceService {
     this.sessions.currentPage.set(1);
   }
 
-  deleteVideo(id: string) {
-    this.storageService.deleteVideoData(id);
-    this.transcriptStore.delete(id);
+  /** Deletes everything saved about the videos, also their place in a folder. */
+  deleteVideos(ids: string[]) {
+    for (const id of ids) {
+      this.storageService.deleteVideoData(id);
+      this.transcriptStore.delete(id);
+    }
+    this.folders.remove(ids);
     this.sessions.refresh();
-    if (this.videoId() === id) {
+    if (ids.includes(this.videoId()!)) {
       this.youtubeUrl.set('');
       this.resetWorkspace();
     }
@@ -195,17 +203,12 @@ export class WorkspaceService {
   // --- Metadata and persistence ---
 
   private async fetchMetadata(vId: string) {
-    try {
-      const oembedUrl = `https://noembed.com/embed?url=${watchUrl(vId)}`;
-      const data: any = await firstValueFrom(this.http.get(oembedUrl));
-
-      if (data.title) this.currentVideoTitle.set(data.title);
-      if (data.author_name) {
-        this.currentChannelTitle.set(data.author_name);
-        this.currentChannelUrl.set(data.author_url || '');
-      }
-    } catch (e) {
-      console.warn('Metadata fetch failed', e);
+    const { title, channelTitle, channelUrl } = await this.metadata.fetch(vId);
+    if (this.videoId() !== vId) return;
+    if (title) this.currentVideoTitle.set(title);
+    if (channelTitle) {
+      this.currentChannelTitle.set(channelTitle);
+      this.currentChannelUrl.set(channelUrl);
     }
   }
 

@@ -26,7 +26,10 @@ export interface SavedVideoSummary {
   channelTitle?: string;
   lastUpdated: number;
   type: VideoType;
+  noteCount: number;
 }
+
+export type FoldersView = 'grid' | 'preview';
 
 export interface AppSettings {
   language?: string;
@@ -38,11 +41,14 @@ export interface AppSettings {
   tabLayout?: TabLayout;
   /** Include the saved transcripts in the exported backups. */
   backupTranscripts?: boolean;
+  /** How the folders page shows them; unset means the grid. */
+  foldersView?: FoldersView;
 }
 
-// Entry of a backup with the transcripts by video id; the rest are videos. It can't be a video id,
-// and versions that don't know it ignore it.
+// Entries of a backup with the transcripts by video id and the folders; the rest are videos. They
+// can't be a video id, and versions that don't know them ignore them.
 const BACKUP_TRANSCRIPTS_KEY = '$transcripts';
+const BACKUP_FOLDERS_KEY = '$folders';
 
 @Injectable({
   providedIn: 'root'
@@ -127,7 +133,8 @@ export class StorageService {
                   title: data.title || 'Untitled Video',
                   channelTitle: data.channelTitle,
                   lastUpdated: data.lastUpdated || 0,
-                  type: data.type || 'video'
+                  type: data.type || 'video',
+                  noteCount: normalizeNotes(data.notes).length
                 });
               }
             } catch (parseError) {
@@ -150,9 +157,9 @@ export class StorageService {
 
   /**
    * Returns a JSON string containing all app-specific data from localStorage, and the given
-   * transcripts (they are kept elsewhere, see TranscriptStoreService).
+   * transcripts and folders (they are kept elsewhere, see TranscriptStoreService and FolderService).
    */
-  getBackupData(transcripts?: object): string {
+  getBackupData(transcripts?: object, folders?: object): string {
     const backup: Record<string, object> = {};
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -169,6 +176,7 @@ export class StorageService {
     } catch (e) {
       console.error('Error creating backup', e);
     }
+    if (folders) backup[BACKUP_FOLDERS_KEY] = folders;
     if (!transcripts) return JSON.stringify(backup, null, 2);
     // Not indented: with thousands of short lines it would take much more.
     return JSON.stringify({ ...backup, [BACKUP_TRANSCRIPTS_KEY]: transcripts });
@@ -177,6 +185,11 @@ export class StorageService {
   /** Transcripts in a backup, not checked; undefined if it has none. */
   getBackupTranscripts(jsonStr: string): unknown {
     return JSON.parse(jsonStr)?.[BACKUP_TRANSCRIPTS_KEY];
+  }
+
+  /** Folders in a backup, not checked; undefined if it has none. */
+  getBackupFolders(jsonStr: string): unknown {
+    return JSON.parse(jsonStr)?.[BACKUP_FOLDERS_KEY];
   }
 
   /**
@@ -193,6 +206,7 @@ export class StorageService {
       }
 
       Object.keys(backup).forEach(videoId => {
+        if (videoId === BACKUP_TRANSCRIPTS_KEY || videoId === BACKUP_FOLDERS_KEY) return;
         const data = backup[videoId];
         // The only app key under the prefix that is not a video session.
         if (this.getKey(videoId) === this.SETTINGS_KEY) return;
