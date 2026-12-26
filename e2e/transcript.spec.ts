@@ -179,4 +179,82 @@ test.describe('Transcript', () => {
     await expect(loadButton(page)).toBeVisible();
     expect(await spoken(page)).toEqual([]);
   });
+
+  const openSettings = async (page: Page) => {
+    await page.getByTitle('Settings').first().click();
+    return page.getByTestId('saved-transcripts');
+  };
+
+  test('is saved: shown again after a reload or coming back, without another request', async ({ page }) => {
+    const requests = await setup(page);
+    await loadButton(page).click();
+    await expect(panel(page).getByText(`inicio de ${VIDEO_A}`)).toBeVisible();
+
+    await page.reload();
+    await expect(panel(page).getByText(`inicio de ${VIDEO_A}`)).toBeAttached();
+    await switchToVideo(page, VIDEO_B);
+    await expect(panel(page).getByText(`inicio de ${VIDEO_A}`)).toHaveCount(0);
+    await expect(panel(page).getByText('Load transcript')).toBeAttached();
+    await switchToVideo(page, VIDEO_A);
+    await expect(panel(page).getByText(`inicio de ${VIDEO_A}`)).toBeAttached();
+    expect(requests).toHaveLength(1);
+  });
+
+  test('Update replaces the saved one, and an error keeps it', async ({ page }) => {
+    let calls = 0;
+    await setup(page, (_url, route) => ++calls === 2
+      ? json(route, { error: 'YouTube is blocking' }, 503)
+      : json(route, { ...transcriptOf(VIDEO_A), segments: [{ start: 0, text: `versión ${calls}` }] }));
+    await loadButton(page).click();
+    await expect(panel(page).getByText('versión 1')).toBeVisible();
+    await panel(page).getByRole('button', { name: 'Update' }).click();
+    await expect(panel(page).getByRole('alert')).toHaveText('YouTube is blocking');
+    await expect(panel(page).getByText('versión 1')).toBeVisible();
+    await panel(page).getByRole('button', { name: 'Try again' }).click();
+    await expect(panel(page).getByText('versión 3')).toBeVisible();
+    await expect(panel(page).getByRole('alert')).toHaveCount(0);
+    await page.reload();
+    await expect(panel(page).getByText('versión 3')).toBeAttached();
+  });
+
+  test('Settings shows what is saved and deletes it', async ({ page }) => {
+    await setup(page);
+    await loadButton(page).click();
+    await expect(panel(page).getByText(`inicio de ${VIDEO_A}`)).toBeVisible();
+    const saved = await openSettings(page);
+    await expect(saved).toContainText('IndexedDB');
+    await expect(saved).toContainText(/1 \(0\.\d KB\)/);
+    await saved.getByRole('button', { name: 'Delete saved transcripts' }).click();
+    await expect(saved).toContainText('0 (0 KB)');
+    await expect(saved.getByRole('button')).toBeDisabled();
+    await page.reload();
+    await expect(panel(page).getByText('Load transcript')).toBeAttached();
+  });
+
+  test('deleting a video deletes its transcript', async ({ page }) => {
+    await setup(page);
+    await loadButton(page).click();
+    await expect(panel(page).getByText(`inicio de ${VIDEO_A}`)).toBeVisible();
+    await page.getByLabel('New note').fill('para que se guarde');
+    await page.getByRole('button', { name: 'My videos' }).click();
+    await page.getByTitle('Delete Session').first().click();
+    await page.locator('app-confirmation-modal[title="Delete Saved Session"]').getByRole('button', { name: 'Delete' }).click();
+    await expect(await openSettings(page)).toContainText('0 (0 KB)');
+  });
+
+  test('without IndexedDB it still loads', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }));
+    await setup(page);
+    await loadButton(page).click();
+    await expect(panel(page).getByText(`inicio de ${VIDEO_A}`)).toBeVisible();
+  });
+
+  test('Settings fits in a low window', async ({ page }) => {
+    await setup(page);
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await openSettings(page);
+    await expect(page.locator('app-settings-modal').getByText(/^\s*Version/)).toBeInViewport();
+    await page.getByRole('button', { name: 'Import Backup' }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole('button', { name: 'Import Backup' })).toBeInViewport();
+  });
 });

@@ -80,6 +80,10 @@ antes el paquete `python3-venv`); para usar otro Python, define `PYTHON_BIN`.
 El altavoz la lee en voz alta con una voz de su idioma: desde el principio, desde la palabra en
 la que hagas clic o solo el texto seleccionado.
 
+Se guarda en el navegador (IndexedDB) y aparece al volver a abrir el vídeo sin pedirla de nuevo;
+*Update* la vuelve a pedir. *Settings* muestra cuánto ocupan y permite borrarlas. No se incluyen en
+los backups, y se borran al borrar el vídeo de *My videos*.
+
 Sale en el idioma elegido en *Settings* si el vídeo la tiene, y si no, en el idioma hablado.
 
 La librería no es oficial: puede dejar de funcionar si YouTube cambia, y YouTube suele bloquear

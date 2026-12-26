@@ -1,5 +1,6 @@
 import { Component, ChangeDetectionStrategy, input, output, signal, computed, effect, inject, untracked, viewChild, DestroyRef, ElementRef } from '@angular/core';
 import { YouTubeTranscriptService, Transcript } from '../../services/youtube-transcript.service';
+import { TranscriptStoreService } from '../../services/transcript-store.service';
 import { SpeechService, baseLang } from '../../services/speech.service';
 import { formatTime } from '../../utils/notes';
 import { rangeText } from '../../utils/speech-text';
@@ -14,6 +15,7 @@ import { SpeechControlsComponent } from '../speech-controls/speech-controls.comp
 })
 export class TranscriptComponent {
   private transcripts = inject(YouTubeTranscriptService);
+  private store = inject(TranscriptStoreService);
   private speech = inject(SpeechService);
   private list = viewChild<ElementRef<HTMLElement>>('list');
 
@@ -25,6 +27,8 @@ export class TranscriptComponent {
   seek = output<number>();
 
   transcript = signal<Transcript | null>(null);
+  /** Looking for a saved transcript. */
+  checking = signal(false);
   loading = signal(false);
   error = signal<string | null>(null);
 
@@ -48,12 +52,15 @@ export class TranscriptComponent {
   private requestId = 0;
 
   constructor() {
-    // Nothing is fetched for a new video until requested.
+    // A new video shows its saved transcript; without one, nothing is fetched until requested.
     effect(() => {
-      this.videoId();
-      untracked(() => this.reset());
+      const videoId = this.videoId();
+      untracked(() => this.showSaved(videoId));
     });
-    inject(DestroyRef).onDestroy(() => this.stopReading());
+    inject(DestroyRef).onDestroy(() => {
+      this.requestId++;
+      this.stopReading();
+    });
   }
 
   /** Read from the beginning again. */
@@ -61,13 +68,17 @@ export class TranscriptComponent {
     if (this.passage()) this.speech.clearStartPoint();
   }
 
+  /** Gets it from YouTube and saves it. The one shown, if any, stays until the new one arrives. */
   async load() {
-    this.reset();
-    const id = this.requestId;
+    const id = ++this.requestId;
+    const videoId = this.videoId();
     this.loading.set(true);
+    this.error.set(null);
     try {
-      const transcript = await this.transcripts.getTranscript(this.videoId(), this.language());
-      if (id === this.requestId) this.transcript.set(transcript);
+      const transcript = await this.transcripts.getTranscript(videoId, this.language());
+      if (id !== this.requestId) return;
+      this.show(transcript);
+      if (transcript.segments.length) await this.store.save(videoId, transcript);
     } catch (e: any) {
       if (id === this.requestId) this.error.set(e.message);
     } finally {
@@ -75,15 +86,24 @@ export class TranscriptComponent {
     }
   }
 
-  private stopReading() {
-    if (this.speech.speaking() === this) this.speech.stop();
-  }
-
-  private reset() {
-    this.stopReading();
-    this.requestId++;
-    this.transcript.set(null);
+  private async showSaved(videoId: string) {
+    const id = ++this.requestId;
+    this.show(null);
     this.loading.set(false);
     this.error.set(null);
+    this.checking.set(true);
+    const saved = await this.store.get(videoId);
+    if (id !== this.requestId) return;
+    this.show(saved);
+    this.checking.set(false);
+  }
+
+  private show(transcript: Transcript | null) {
+    this.stopReading();
+    this.transcript.set(transcript);
+  }
+
+  private stopReading() {
+    if (this.speech.speaking() === this) this.speech.stop();
   }
 }

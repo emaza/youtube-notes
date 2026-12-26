@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { StorageService } from '../../services/storage.service';
 import { SpeechService, baseLang } from '../../services/speech.service';
 import { SearchCacheService, MAX_SEARCH_CACHE_SIZE } from '../../services/search-cache.service';
+import { TranscriptStoreService } from '../../services/transcript-store.service';
 import { APP_VERSION } from '../../utils/version';
 
 @Component({
@@ -17,6 +18,7 @@ export class SettingsModalComponent {
   private storageService = inject(StorageService);
   private speech = inject(SpeechService);
   searchCache = inject(SearchCacheService);
+  transcripts = inject(TranscriptStoreService);
   readonly maxSearchCacheSize = MAX_SEARCH_CACHE_SIZE;
   readonly version = APP_VERSION;
 
@@ -75,6 +77,7 @@ export class SettingsModalComponent {
       
       if (isOpen) {
         this.storageStats.set(this.storageService.getStorageUsage());
+        this.transcripts.refreshUsage();
       } else {
         this.speech.stopPreview();
       }
