@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { StorageService } from '../../services/storage.service';
 import { SpeechService, baseLang } from '../../services/speech.service';
 import { SearchCacheService, MAX_SEARCH_CACHE_SIZE } from '../../services/search-cache.service';
+import { TranscriptStoreService } from '../../services/transcript-store.service';
 import { APP_VERSION } from '../../utils/version';
 
 @Component({
@@ -17,6 +18,7 @@ export class SettingsModalComponent {
   private storageService = inject(StorageService);
   private speech = inject(SpeechService);
   searchCache = inject(SearchCacheService);
+  transcripts = inject(TranscriptStoreService);
   readonly maxSearchCacheSize = MAX_SEARCH_CACHE_SIZE;
   readonly version = APP_VERSION;
 
@@ -35,6 +37,8 @@ export class SettingsModalComponent {
   installPwa = output<void>();
 
   storageStats = signal({ kb: '0.00', mb: '0.00', bytes: 0 });
+
+  backupTranscripts = signal(this.storageService.getAppSettings()?.backupTranscripts ?? false);
 
   /** Saved reading voice (`voiceURI`); empty means automatic. */
   voiceURI = signal(this.storageService.getAppSettings()?.voiceURI ?? '');
@@ -75,6 +79,7 @@ export class SettingsModalComponent {
       
       if (isOpen) {
         this.storageStats.set(this.storageService.getStorageUsage());
+        this.transcripts.refreshUsage();
       } else {
         this.speech.stopPreview();
       }
@@ -116,6 +121,11 @@ export class SettingsModalComponent {
     this.searchCache.setMaxSearches(Number(input.value));
     input.value = String(this.searchCache.maxSearches());
     this.storageStats.set(this.storageService.getStorageUsage());
+  }
+
+  onBackupTranscriptsChange(event: Event) {
+    this.backupTranscripts.set((event.target as HTMLInputElement).checked);
+    this.storageService.saveAppSettings({ backupTranscripts: this.backupTranscripts() });
   }
 
   clearSearchCache() {

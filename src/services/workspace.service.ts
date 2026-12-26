@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { GeminiService, ChatMessage } from './gemini.service';
 import { StorageService, VideoType } from './storage.service';
 import { PlayerService } from './player.service';
+import { TranscriptStoreService } from './transcript-store.service';
 import { SessionListService } from './session-list.service';
 import { BrowserUrlService } from './browser-url.service';
 import { extractVideoId, buildVideoUrl, watchUrl } from '../utils/youtube';
@@ -21,6 +22,7 @@ export class WorkspaceService {
   private sessions = inject(SessionListService);
   private browserUrl = inject(BrowserUrlService);
   private player = inject(PlayerService);
+  private transcriptStore = inject(TranscriptStoreService);
 
   // --- State ---
 
@@ -182,6 +184,7 @@ export class WorkspaceService {
 
   deleteVideo(id: string) {
     this.storageService.deleteVideoData(id);
+    this.transcriptStore.delete(id);
     this.sessions.refresh();
     if (this.videoId() === id) {
       this.youtubeUrl.set('');

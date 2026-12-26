@@ -36,7 +36,13 @@ export interface AppSettings {
   voiceURI?: string;
   notesOrder?: NotesOrder;
   tabLayout?: TabLayout;
+  /** Include the saved transcripts in the exported backups. */
+  backupTranscripts?: boolean;
 }
+
+// Entry of a backup with the transcripts by video id; the rest are videos. It can't be a video id,
+// and versions that don't know it ignore it.
+const BACKUP_TRANSCRIPTS_KEY = '$transcripts';
 
 @Injectable({
   providedIn: 'root'
@@ -143,10 +149,11 @@ export class StorageService {
   }
 
   /**
-   * Returns a JSON string containing all app-specific data from localStorage
+   * Returns a JSON string containing all app-specific data from localStorage, and the given
+   * transcripts (they are kept elsewhere, see TranscriptStoreService).
    */
-  getBackupData(): string {
-    const backup: Record<string, VideoData> = {};
+  getBackupData(transcripts?: object): string {
+    const backup: Record<string, object> = {};
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
@@ -162,7 +169,14 @@ export class StorageService {
     } catch (e) {
       console.error('Error creating backup', e);
     }
-    return JSON.stringify(backup, null, 2);
+    if (!transcripts) return JSON.stringify(backup, null, 2);
+    // Not indented: with thousands of short lines it would take much more.
+    return JSON.stringify({ ...backup, [BACKUP_TRANSCRIPTS_KEY]: transcripts });
+  }
+
+  /** Transcripts in a backup, not checked; undefined if it has none. */
+  getBackupTranscripts(jsonStr: string): unknown {
+    return JSON.parse(jsonStr)?.[BACKUP_TRANSCRIPTS_KEY];
   }
 
   /**

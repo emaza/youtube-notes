@@ -209,11 +209,26 @@ export class SpeechService {
   }
 }
 
+/** Cuts between words what has no punctuation for too long (e.g. an auto-generated transcript). */
+function splitLongSentence(sentence: string): string[] {
+  if (sentence.length <= MAX_CHUNK_CHARS) return [sentence];
+  const parts: string[] = [];
+  let current = '';
+  for (const word of sentence.match(/\S+\s*/g) ?? []) {
+    if (current && (current + word).length > MAX_CHUNK_CHARS) {
+      parts.push(current);
+      current = '';
+    }
+    current += word;
+  }
+  return current ? [...parts, current] : parts;
+}
+
 function splitIntoChunks(text: string): string[] {
   const chunks: string[] = [];
   for (const block of text.split(/\n+/).map(b => b.trim()).filter(Boolean)) {
     let current = '';
-    for (const sentence of block.match(/[^.!?;:]+[.!?;:]*\s*/g) ?? [block]) {
+    for (const sentence of (block.match(/[^.!?;:]+[.!?;:]*\s*/g) ?? [block]).flatMap(splitLongSentence)) {
       if (current && (current + sentence).length > MAX_CHUNK_CHARS) {
         chunks.push(current.trim());
         current = '';

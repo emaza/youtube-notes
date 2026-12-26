@@ -151,8 +151,13 @@
           [videoId]="workspace.videoId()!"
         ></app-comments>
 
-        <!-- Without content yet. -->
-        <div appTabPanel="transcript" [active]="isActive('transcript')"></div>
+        <app-transcript
+          appTabPanel="transcript"
+          [active]="isActive('transcript')"
+          [videoId]="workspace.videoId()!"
+          [language]="workspace.currentLanguage()"
+          (seek)="player.seekTo($event)"
+        ></app-transcript>
       </div>
     } @else if (!search.active() && sessions.savedVideos().length === 0) {
       <div class="text-center py-16">
@@ -168,7 +173,7 @@
     <app-confirmation-modal
       [isOpen]="isDeleteModalOpen()"
       title="Delete Saved Session"
-      message="Are you sure you want to delete the notes and chat history for this video? This action cannot be undone."
+      message="Are you sure you want to delete the notes, chat history and transcript for this video? This action cannot be undone."
       confirmText="Delete"
       cancelText="Cancel"
       (confirm)="confirmDelete()"

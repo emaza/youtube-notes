@@ -16,10 +16,12 @@ import { AssistantComponent } from './components/assistant/assistant.component';
 import { NotesComponent } from './components/notes/notes.component';
 import { SettingsModalComponent } from './components/settings-modal/settings-modal.component';
 import { CommentsComponent } from './components/comments/comments.component';
+import { TranscriptComponent } from './components/transcript/transcript.component';
 import { SearchResultsComponent } from './components/search-results/search-results.component';
 import { TabWindowComponent } from './components/tab-window/tab-window.component';
 import { TabPanelDirective } from './directives/tab-panel.directive';
 import { SpeechService } from './services/speech.service';
+import { TranscriptStoreService } from './services/transcript-store.service';
 import { TabLayoutService } from './services/tab-layout.service';
 import { TAB_IDS, TabId, TabLayout, WindowId } from './utils/tab-layout';
 import { moveElement } from './utils/move-element';
@@ -42,6 +44,7 @@ import { LANGUAGES } from './utils/languages';
     NotesComponent,
     SettingsModalComponent,
     CommentsComponent,
+    TranscriptComponent,
     SearchResultsComponent,
     TabWindowComponent,
     TabPanelDirective
@@ -56,6 +59,7 @@ export class AppComponent {
   player = inject(PlayerService);
   search = inject(YouTubeSearchService);
   tabLayout = inject(TabLayoutService);
+  private transcriptStore = inject(TranscriptStoreService);
   private speech = inject(SpeechService);
   private injector = inject(Injector);
 
@@ -189,8 +193,18 @@ export class AppComponent {
 
   // --- Import/Export ---
 
-  exportData() {
-    const data = this.storageService.getBackupData();
+  async exportData() {
+    let transcripts: object | undefined;
+    if (this.storageService.getAppSettings()?.backupTranscripts) {
+      try {
+        transcripts = await this.transcriptStore.getAll();
+      } catch (e) {
+        console.error('Error reading the transcripts', e);
+        this.importStatusMessage.set('Nothing was exported: the saved transcripts could not be read. Uncheck them to export the rest.');
+        return;
+      }
+    }
+    const data = this.storageService.getBackupData(transcripts);
     const blob = new Blob([data], { type: 'application/json' });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -212,13 +226,22 @@ export class AppComponent {
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
         const content = e.target?.result as string;
         const count = this.storageService.restoreBackupData(content);
         this.sessions.refresh();
         
-        this.importStatusMessage.set(`Successfully restored ${count} sessions.`);
+        let restored = `${count} sessions`;
+        let warning = '';
+        try {
+          const transcripts = await this.transcriptStore.restore(this.storageService.getBackupTranscripts(content));
+          if (transcripts) restored += ` and ${transcripts} transcripts`;
+        } catch (error) {
+          console.error('Error restoring the transcripts', error);
+          warning = ' The transcripts could not be saved.';
+        }
+        this.importStatusMessage.set(`Successfully restored ${restored}.${warning}`);
         
         // Reload current session if active
         const currentUrl = this.workspace.youtubeUrl();
