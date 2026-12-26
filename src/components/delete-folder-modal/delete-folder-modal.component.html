@@ -1,0 +1,39 @@
+<app-modal [heading]="summary() ? 'Confirm deletion' : 'Delete folder'" (close)="close.emit()">
+  @if (summary(); as summary) {
+    <p class="break-words">The folder <strong class="text-white">{{ folder().name }}</strong> will be deleted.</p>
+    @if (deleteVideos() && summary.videoIds.length) {
+      <p class="mt-3 rounded-lg border border-red-700 bg-red-900/20 p-3 text-red-200">
+        <strong>{{ plural(summary.videoIds.length, 'video') }}</strong> and <strong>{{ plural(summary.notes, 'note') }}</strong>
+        will be deleted too, along with their chat history and transcripts.
+      </p>
+      <p class="mt-3">This action cannot be undone.</p>
+    } @else if (summary.videoIds.length) {
+      <p class="mt-3">{{ plural(summary.videoIds.length, 'video') }} will stay in Home without a folder, with all their notes.</p>
+    }
+  } @else {
+    <p class="break-words">Do you want to delete the folder <strong class="text-white">{{ folder().name }}</strong>?</p>
+    @if (videos().length) {
+      <label class="mt-4 flex cursor-pointer items-center gap-2 text-gray-200">
+        <input
+          type="checkbox"
+          [checked]="deleteVideos()"
+          (change)="deleteVideos.set($any($event.target).checked)"
+          class="h-4 w-4 cursor-pointer accent-red-500"
+        >
+        Also delete the {{ plural(videos().length, 'video') }} in this folder
+      </label>
+    } @else {
+      <p class="mt-3 text-gray-400">It is empty.</p>
+    }
+  }
+
+  <button modalActions type="button" cdkFocusInitial (click)="close.emit()" class="btn-secondary">Cancel</button>
+  <!-- Two buttons, so a double click on the first doesn't confirm the second. -->
+  @if (summary(); as summary) {
+    <button modalActions type="button" (click)="$event.detail > 1 || confirm()" class="btn-danger">
+      {{ deleteVideos() && summary.videoIds.length ? 'Delete folder and ' + plural(summary.videoIds.length, 'video') : 'Delete folder' }}
+    </button>
+  } @else {
+    <button modalActions type="button" (click)="next()" class="btn-danger">Continue</button>
+  }
+</app-modal>

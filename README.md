@@ -6,6 +6,12 @@ conversaciones se guardan en el navegador (localStorage) y se pueden exportar/im
 Cada nota guarda el segundo del vídeo en el que empezaste a escribirla; al pulsar esa marca,
 el vídeo salta a ese momento.
 
+Los vídeos guardados se pueden organizar en carpetas (botón *Folders* de la página principal, o
+`/folders`): cada vídeo está en una como máximo, y los que no están en ninguna se encuentran con el
+filtro *No folder*. Al borrar una carpeta, sus vídeos se conservan salvo que marques lo contrario.
+Las carpetas se guardan en `localStorage` (clave `yt-folders`) y van siempre en los backups; al
+importar uno se añaden a las que ya hay, uniendo las que coinciden en identificador o nombre.
+
 ## Arquitectura
 
 ```
@@ -82,7 +88,7 @@ la que hagas clic o solo el texto seleccionado.
 
 Se guarda en el navegador (IndexedDB) y aparece al volver a abrir el vídeo sin pedirla de nuevo;
 *Update* la vuelve a pedir. *Settings* muestra cuánto ocupan y permite borrarlas. Van en los
-backups solo si marcas la casilla de *Settings*, y se borran al borrar el vídeo de *My videos*.
+backups solo si marcas la casilla de *Settings*, y se borran al borrar el vídeo.
 
 Sale en el idioma elegido en *Settings* si el vídeo la tiene, y si no, en el idioma hablado.
 

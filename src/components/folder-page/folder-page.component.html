@@ -1,0 +1,17 @@
+@if (folder(); as folder) {
+  <div class="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+    <div class="min-w-0 max-w-full">
+      <app-breadcrumb [inFolders]="true" [folder]="folder" (home)="home.emit()" (openFolder)="openFolder.emit($event)"></app-breadcrumb>
+      <p class="mt-1 text-sm text-gray-400">{{ plural(videoCount(), 'video') }}</p>
+    </div>
+    <button type="button" (click)="dialogs.open({ kind: 'addVideo', folder })" class="btn-primary">+ Add video</button>
+  </div>
+
+  <app-folder-videos [folder]="folder" (selectVideo)="selectVideo.emit($event)" (deleteVideo)="deleteVideo.emit($event)"></app-folder-videos>
+} @else {
+  <app-breadcrumb [inFolders]="true" title="Folder not found" (home)="home.emit()" (openFolder)="openFolder.emit($event)"></app-breadcrumb>
+  <div class="py-16 text-center">
+    <p class="text-gray-300">This folder does not exist. It may have been deleted.</p>
+    <a [appLink]="foldersPath()" (follow)="openFolder.emit(null)" class="mt-3 inline-block text-purple-400 hover:text-purple-300 hover:underline">Go to Folders</a>
+  </div>
+}

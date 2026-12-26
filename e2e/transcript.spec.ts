@@ -238,7 +238,7 @@ test.describe('Transcript', () => {
     await loadButton(page).click();
     await expect(panel(page).getByText(`inicio de ${VIDEO_A}`)).toBeVisible();
     await page.getByLabel('New note').fill('para que se guarde');
-    await page.getByRole('button', { name: 'My videos' }).click();
+    await page.getByRole('link', { name: 'Home', exact: true }).click();
     await page.getByTitle('Delete Session').first().click();
     await page.locator('app-confirmation-modal[title="Delete Saved Session"]').getByRole('button', { name: 'Delete' }).click();
     await expect(await openSettings(page)).toContainText('0 (0 KB)');

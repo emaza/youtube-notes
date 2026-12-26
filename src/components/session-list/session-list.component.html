@@ -2,13 +2,26 @@
 
   <!-- Controls Header -->
   <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
-    <div class="flex items-center gap-4">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       <h2 class="text-xl font-bold text-gray-300 flex items-center gap-2">
         <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-purple-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
         </svg>
         Saved Sessions
       </h2>
+
+      <button type="button" (click)="openFolder.emit(null)" class="btn-secondary px-3! py-1!">Folders</button>
+
+      @if (folders.folders().length) {
+        <button
+          type="button"
+          [attr.aria-pressed]="noFolderOnly()"
+          (click)="noFolderOnlyChange.emit(!noFolderOnly())"
+          title="Show only the videos without a folder"
+          class="rounded-full border px-3 py-1 text-xs transition-colors"
+          [class]="noFolderOnly() ? 'border-purple-500 bg-purple-900/50 text-white' : 'border-gray-700 text-gray-400 hover:text-white'"
+        >No folder</button>
+      }
 
       <!-- Active Filter Badge -->
       @if (typeFilter() !== 'all') {
@@ -118,13 +131,39 @@
             <p class="text-[10px] text-gray-500">
               Updated: {{ video.lastUpdated | date:'mediumDate' }}
             </p>
+            @if (folders.folderOf(video.videoId); as folder) {
+              <button
+                type="button"
+                (click)="openFolder.emit(folder.id); $event.stopPropagation()"
+                [title]="'Open folder ' + folder.name"
+                class="mt-1.5 flex max-w-full items-center gap-1 text-xs text-purple-400 hover:text-purple-300 hover:underline"
+              >
+                <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                  <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
+                </svg>
+                <span class="truncate">{{ folder.name }}</span>
+              </button>
+            }
           </div>
         </div>
+
+        <!-- Move Button -->
+        <button
+          type="button"
+          (click)="dialogs.open({ kind: 'moveVideo', videoId: video.videoId }); $event.stopPropagation()"
+          class="absolute top-2 right-11 bg-gray-700 hover:bg-gray-600 text-white p-1.5 rounded-full opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity shadow-sm z-10"
+          title="Move to folder…"
+          aria-label="Move to folder…"
+        >
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+          </svg>
+        </button>
 
         <!-- Delete Button -->
         <button 
           (click)="deleteVideo.emit(video.videoId); $event.stopPropagation()"
-          class="absolute top-2 right-2 bg-red-600 hover:bg-red-500 text-white p-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity shadow-sm z-10"
+          class="absolute top-2 right-2 bg-red-600 hover:bg-red-500 text-white p-1.5 rounded-full opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity shadow-sm z-10"
           title="Delete Session"
         >
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
