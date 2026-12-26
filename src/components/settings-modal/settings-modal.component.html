@@ -7,8 +7,8 @@
     ></div>
 
     <!-- Panel -->
-    <div class="relative bg-gray-800 border border-gray-700 rounded-xl shadow-2xl w-full max-w-sm overflow-hidden animate-fade-in-up">
-      <div class="px-6 py-4 border-b border-gray-700 flex justify-between items-center bg-gray-900/50">
+    <div class="relative bg-gray-800 border border-gray-700 rounded-xl shadow-2xl w-full max-w-sm max-h-full flex flex-col overflow-hidden animate-fade-in-up">
+      <div class="shrink-0 px-6 py-4 border-b border-gray-700 flex justify-between items-center bg-gray-900/50">
         <h3 class="text-lg font-bold text-white flex items-center gap-2">
           <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
@@ -23,7 +23,7 @@
         </button>
       </div>
 
-      <div class="p-6 space-y-4">
+      <div class="p-6 space-y-4 min-h-0 overflow-y-auto custom-scrollbar">
         <!-- Language Selector -->
          <div class="mb-4">
           <label for="language" class="block text-sm font-medium text-gray-400 mb-2">AI Response Language</label>
@@ -122,8 +122,34 @@
           <p class="mt-1 text-xs text-gray-500">Recent searches kept on this device so going back or reloading doesn't spend YouTube API quota. 0 disables the cache.</p>
         </div>
 
+        <!-- Saved Transcripts -->
+        <div class="border-t border-gray-700 pt-4" data-testid="saved-transcripts">
+          <div class="flex justify-between items-center gap-2 text-sm mb-2">
+            <span class="font-medium text-gray-400">Saved transcripts</span>
+            <span class="font-mono text-gray-200 font-bold">{{ transcripts.usage().count }} ({{ transcripts.usage().bytes / 1024 | number: '1.0-1' }} KB)</span>
+          </div>
+          <button
+            (click)="transcripts.clear()"
+            [disabled]="transcripts.usage().count === 0"
+            class="w-full bg-gray-700 hover:bg-gray-600 border border-gray-600 text-gray-200 px-3 py-2 rounded-lg text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Delete saved transcripts
+          </button>
+          <p class="mt-1 text-xs text-gray-500">Loaded transcripts are kept in this browser (IndexedDB), apart from Local Storage. They are only included in backups if you check it below.</p>
+        </div>
+
         <div class="border-t border-gray-700 pt-4">
           <p class="text-sm text-gray-400 mb-4">Manage your saved data.</p>
+
+          <label class="flex items-center gap-2 mb-3 text-sm text-gray-200 cursor-pointer">
+            <input
+              type="checkbox"
+              [checked]="backupTranscripts()"
+              (change)="onBackupTranscriptsChange($event)"
+              class="h-4 w-4 accent-purple-500 cursor-pointer"
+            >
+            Include transcripts when exporting
+          </label>
 
           <div class="space-y-3">
             <button 
@@ -179,7 +205,7 @@
         <input type="file" id="importFile" (change)="onFileSelected($event)" accept=".json" hidden>
       </div>
 
-      <div class="px-6 py-2 border-t border-gray-700 bg-gray-900/50 text-right text-xs text-gray-500">
+      <div class="shrink-0 px-6 py-2 border-t border-gray-700 bg-gray-900/50 text-right text-xs text-gray-500">
         Version {{ version }}
       </div>
     </div>

@@ -1,6 +1,8 @@
 
 import { Injectable } from '@angular/core';
 import { ChatMessage } from './gemini.service';
+import { Note, NoteDraft, NoteEdit, NotesOrder, normalizeDraft, normalizeEdit, normalizeNotes } from '../utils/notes';
+import { TabLayout } from '../utils/tab-layout';
 
 export type VideoType = 'video' | 'short';
 
@@ -8,7 +10,11 @@ export interface VideoData {
   title: string;
   channelTitle?: string;
   channelUrl?: string;
-  notes: string;
+  notes: Note[];
+  /** New note not added to the list yet. */
+  draft?: NoteDraft;
+  /** Unsaved changes to one of the notes. */
+  edit?: NoteEdit | null;
   messages: ChatMessage[];
   lastUpdated: number;
   type?: VideoType; 
@@ -28,7 +34,15 @@ export interface AppSettings {
   searchCacheSize?: number;
   /** `SpeechSynthesisVoice.voiceURI` chosen for reading aloud; unset means automatic. */
   voiceURI?: string;
+  notesOrder?: NotesOrder;
+  tabLayout?: TabLayout;
+  /** Include the saved transcripts in the exported backups. */
+  backupTranscripts?: boolean;
 }
+
+// Entry of a backup with the transcripts by video id; the rest are videos. It can't be a video id,
+// and versions that don't know it ignore it.
+const BACKUP_TRANSCRIPTS_KEY = '$transcripts';
 
 @Injectable({
   providedIn: 'root'
@@ -65,41 +79,29 @@ export class StorageService {
 
   // --- VIDEO DATA ---
 
-  saveVideoData(
-    videoId: string, 
-    title: string, 
-    notes: string, 
-    messages: ChatMessage[],
-    channelTitle?: string,
-    channelUrl?: string,
-    type: VideoType = 'video'
-  ): void {
-    if (!videoId) return;
-    
-    const data: VideoData = {
-      title,
-      channelTitle,
-      channelUrl,
-      notes,
-      messages,
-      lastUpdated: Date.now(),
-      type
-    };
+  /** Returns whether the data could be saved (e.g. false when the browser storage is full). */
+  saveVideoData(videoId: string, data: Omit<VideoData, 'lastUpdated'>): boolean {
+    if (!videoId) return false;
 
     try {
-      localStorage.setItem(this.getKey(videoId), JSON.stringify(data));
+      localStorage.setItem(this.getKey(videoId), JSON.stringify({ ...data, lastUpdated: Date.now() }));
+      return true;
     } catch (e) {
       console.error('Error saving to localStorage', e);
+      return false;
     }
   }
 
+  /** The notes always come as a list, also for videos saved by older versions (a single text). */
   getVideoData(videoId: string): VideoData | null {
     if (!videoId) return null;
 
     try {
       const item = localStorage.getItem(this.getKey(videoId));
       if (!item) return null;
-      return JSON.parse(item) as VideoData;
+      const data = JSON.parse(item);
+      const notes = normalizeNotes(data.notes, data.lastUpdated);
+      return { ...data, notes, draft: normalizeDraft(data.draft), edit: normalizeEdit(data.edit, notes) };
     } catch (e) {
       console.error('Error reading from localStorage', e);
       return null;
@@ -147,10 +149,11 @@ export class StorageService {
   }
 
   /**
-   * Returns a JSON string containing all app-specific data from localStorage
+   * Returns a JSON string containing all app-specific data from localStorage, and the given
+   * transcripts (they are kept elsewhere, see TranscriptStoreService).
    */
-  getBackupData(): string {
-    const backup: Record<string, VideoData> = {};
+  getBackupData(transcripts?: object): string {
+    const backup: Record<string, object> = {};
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
@@ -166,7 +169,14 @@ export class StorageService {
     } catch (e) {
       console.error('Error creating backup', e);
     }
-    return JSON.stringify(backup, null, 2);
+    if (!transcripts) return JSON.stringify(backup, null, 2);
+    // Not indented: with thousands of short lines it would take much more.
+    return JSON.stringify({ ...backup, [BACKUP_TRANSCRIPTS_KEY]: transcripts });
+  }
+
+  /** Transcripts in a backup, not checked; undefined if it has none. */
+  getBackupTranscripts(jsonStr: string): unknown {
+    return JSON.parse(jsonStr)?.[BACKUP_TRANSCRIPTS_KEY];
   }
 
   /**
@@ -188,7 +198,11 @@ export class StorageService {
         if (this.getKey(videoId) === this.SETTINGS_KEY) return;
         // Basic validation to ensure it looks like our data
         if (data && typeof data === 'object' && 'notes' in data) {
-           localStorage.setItem(this.getKey(videoId), JSON.stringify(data));
+           // Text still being written here is not lost if the backup has none.
+           const current = this.getVideoData(videoId);
+           const draft = data.draft?.text ? data.draft : current?.draft?.text ? current.draft : undefined;
+           const edit = data.edit ?? current?.edit ?? undefined;
+           localStorage.setItem(this.getKey(videoId), JSON.stringify({ ...data, draft, edit }));
            count++;
         }
       });

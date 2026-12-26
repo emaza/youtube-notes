@@ -13,6 +13,11 @@ export const commentsLimiter = rateLimit({
   windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, message: rateLimitMessage
 });
 
+// Cada petición arranca un proceso de Python, y YouTube bloquea las IP que piden demasiadas.
+export const transcriptLimiter = rateLimit({
+  windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, message: rateLimitMessage
+});
+
 // Cada búsqueda cuesta 100 unidades de la cuota diaria de YouTube (10.000 por defecto).
 export const searchLimiters = [
   rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, message: rateLimitMessage }),

@@ -3,9 +3,12 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { GeminiService, ChatMessage } from './gemini.service';
 import { StorageService, VideoType } from './storage.service';
+import { PlayerService } from './player.service';
+import { TranscriptStoreService } from './transcript-store.service';
 import { SessionListService } from './session-list.service';
 import { BrowserUrlService } from './browser-url.service';
 import { extractVideoId, buildVideoUrl, watchUrl } from '../utils/youtube';
+import { EMPTY_DRAFT, Note, NoteDraft, NoteEdit, newNoteId } from '../utils/notes';
 import { DEFAULT_LANGUAGE, isSupportedLanguage } from '../utils/languages';
 
 /** The open video: its notes, AI chat and metadata, plus the answer language. */
@@ -18,11 +21,20 @@ export class WorkspaceService {
   private storageService = inject(StorageService);
   private sessions = inject(SessionListService);
   private browserUrl = inject(BrowserUrlService);
+  private player = inject(PlayerService);
+  private transcriptStore = inject(TranscriptStoreService);
 
   // --- State ---
 
   youtubeUrl = signal<string>('');
-  notes = signal<string>('');
+  /** In creation order. */
+  notes = signal<Note[]>([]);
+  /** New note being written; saved on every change, so it survives a reload. */
+  noteDraft = signal<NoteDraft>(EMPTY_DRAFT);
+  /** Note being edited, saved on every change too. */
+  noteEdit = signal<NoteEdit | null>(null);
+  /** The last change to the notes could not be saved (e.g. the browser storage is full). */
+  notesSaveFailed = signal(false);
   messages = signal<ChatMessage[]>([]);
 
   // Metadata
@@ -122,6 +134,9 @@ export class WorkspaceService {
 
     if (savedData) {
       this.notes.set(savedData.notes);
+      this.noteDraft.set(savedData.draft ?? EMPTY_DRAFT);
+      this.noteEdit.set(savedData.edit ?? null);
+      this.notesSaveFailed.set(false);
       this.messages.set(savedData.messages);
       this.currentVideoTitle.set(savedData.title);
       this.currentChannelTitle.set(savedData.channelTitle || '');
@@ -154,7 +169,10 @@ export class WorkspaceService {
       this.browserUrl.clear();
     }
     this.messages.set([]);
-    this.notes.set('');
+    this.notes.set([]);
+    this.noteDraft.set(EMPTY_DRAFT);
+    this.noteEdit.set(null);
+    this.notesSaveFailed.set(false);
     this.currentVideoTitle.set('');
     this.currentChannelTitle.set('');
     this.currentChannelUrl.set('');
@@ -166,6 +184,7 @@ export class WorkspaceService {
 
   deleteVideo(id: string) {
     this.storageService.deleteVideoData(id);
+    this.transcriptStore.delete(id);
     this.sessions.refresh();
     if (this.videoId() === id) {
       this.youtubeUrl.set('');
@@ -190,26 +209,85 @@ export class WorkspaceService {
     }
   }
 
-  saveCurrentState() {
+  /** Returns whether it could be saved. */
+  saveCurrentState(): boolean {
     const vId = this.videoId();
-    if (!vId) return;
+    if (!vId) return false;
 
-    this.storageService.saveVideoData(
-      vId,
-      this.currentVideoTitle(),
-      this.notes(),
-      this.messages(),
-      this.currentChannelTitle(),
-      this.currentChannelUrl(),
-      this.currentVideoType()
-    );
+    return this.storageService.saveVideoData(vId, {
+      title: this.currentVideoTitle(),
+      channelTitle: this.currentChannelTitle(),
+      channelUrl: this.currentChannelUrl(),
+      notes: this.notes(),
+      draft: this.noteDraft().text ? this.noteDraft() : undefined,
+      edit: this.noteEdit() ?? undefined,
+      messages: this.messages(),
+      type: this.currentVideoType()
+    });
   }
 
   // --- Notes ---
 
-  updateNotes(text: string) {
-    this.notes.set(text);
-    this.saveCurrentState();
+  /** The first character typed takes the video's current second as the note's timestamp. */
+  updateNoteDraft(text: string) {
+    this.noteDraft.update(draft => {
+      if (!text) return EMPTY_DRAFT;
+      return { text, time: draft.text ? draft.time : this.player.currentTime };
+    });
+    this.saveNotes();
+  }
+
+  removeNoteDraftTime() {
+    this.noteDraft.update(draft => ({ ...draft, time: null }));
+    this.saveNotes();
+  }
+
+  addNote() {
+    const { text, time } = this.noteDraft();
+    if (!text.trim()) return;
+    this.changeNotes(() => {
+      this.notes.update(notes => [...notes, { id: newNoteId(), text, time, createdAt: Date.now() }]);
+      this.noteDraft.set(EMPTY_DRAFT);
+    });
+  }
+
+  updateNoteEdit(edit: NoteEdit | null) {
+    this.noteEdit.set(edit);
+    this.saveNotes();
+  }
+
+  saveNoteEdit() {
+    const edit = this.noteEdit();
+    if (!edit?.text.trim()) return;
+    this.changeNotes(() => {
+      this.notes.update(notes => notes.map(n => n.id === edit.id ? { ...n, text: edit.text } : n));
+      this.noteEdit.set(null);
+    });
+  }
+
+  deleteNote(id: string) {
+    this.changeNotes(() => {
+      this.notes.update(notes => notes.filter(n => n.id !== id));
+      if (this.noteEdit()?.id === id) this.noteEdit.set(null);
+    });
+  }
+
+  private saveNotes(): boolean {
+    const saved = this.saveCurrentState();
+    this.notesSaveFailed.set(!saved);
+    return saved;
+  }
+
+  /** Applies a change to the list, undoing it if it can't be saved, so the screen shows what is stored. */
+  private changeNotes(change: () => void) {
+    const notes = this.notes();
+    const draft = this.noteDraft();
+    const edit = this.noteEdit();
+    change();
+    if (this.saveNotes()) return;
+    this.notes.set(notes);
+    this.noteDraft.set(draft);
+    this.noteEdit.set(edit);
   }
 
   // --- Chat ---

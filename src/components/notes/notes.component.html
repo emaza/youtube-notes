@@ -1,53 +1,116 @@
-<div 
-  cdkDrag
-  [appPersistPanel]="'notes:' + layout()"
-  cdkDragBoundary="body"
-  class="bg-gray-800/80 backdrop-blur-md rounded-xl shadow-2xl ring-1 ring-white/10 flex flex-col group hover:shadow-green-500/20 resize overflow-hidden w-full h-full relative z-50 min-w-[min(20rem,100%)] min-h-[49px] sm:min-h-[61px]"
->
-  <!-- Header (Drag Handle) -->
-  <div cdkDragHandle class="p-3 sm:p-4 bg-gray-900/90 flex items-center justify-between shrink-0 border-b border-gray-700 select-none cursor-move">
-    <h2 class="font-bold text-base sm:text-lg text-white flex items-center gap-2 shrink-0">
-      <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-white shrink-0" viewBox="0 0 20 20" fill="currentColor">
-        <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clip-rule="evenodd" />
-      </svg>
-      My Notes
-    </h2>
-    <div class="flex items-center justify-end gap-2 min-w-0">
-        <app-speech-controls [owner]="this" [text]="notes()" [language]="language()" [disabled]="!notes().trim()" [passage]="passage()" (clearStart)="clearStart()" />
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 shrink-0 text-gray-500 hover:text-white transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-        </svg>
+<div class="h-full flex flex-col">
+  <!-- Tools -->
+  <div class="px-3 py-1.5 min-h-11 border-b border-gray-700/50 bg-gray-900/20 flex justify-between items-center gap-2 shrink-0">
+    <app-speech-controls [owner]="this" [text]="allText()" [language]="language()" [disabled]="!allText()" [passage]="passage()" (clearStart)="clearStart()" />
+    <select
+      (change)="setOrder($event)"
+      aria-label="Notes order"
+      class="ml-auto shrink-0 text-xs text-gray-400 hover:text-white bg-gray-900 rounded px-1 py-1 outline-none focus:ring-1 focus:ring-green-500 cursor-pointer"
+    >
+      <option value="newest" [selected]="order() === 'newest'">Newest first</option>
+      <option value="oldest" [selected]="order() === 'oldest'">Oldest first</option>
+      <option value="time" [selected]="order() === 'time'">Video time</option>
+    </select>
+  </div>
+
+  <div class="flex-grow flex flex-col relative min-h-0 overflow-y-auto">
+    <!-- New note -->
+    <div class="shrink-0 border-b border-gray-700">
+      <textarea
+        [value]="draft().text"
+        (input)="onDraftInput($event)"
+        (select)="onEditorSelection($event)"
+        (click)="onEditorSelection($event)"
+        (keyup)="onEditorSelection($event)"
+        (keydown.control.enter)="addNote.emit()"
+        (keydown.meta.enter)="addNote.emit()"
+        aria-label="New note"
+        placeholder="Type your thoughts here..."
+        class="block w-full h-28 min-h-16 bg-transparent border-none focus:ring-0 p-4 pb-2 text-gray-200 placeholder-gray-500 resize-y text-base leading-relaxed selection:bg-green-500/30 outline-none"
+      ></textarea>
+      <div class="flex items-center justify-between gap-2 px-4 pb-3 min-h-11">
+        @if (draft().time !== null) {
+          <span class="flex items-center gap-1 text-xs text-green-400 tabular-nums">
+            <span data-testid="draft-time">{{ formatTime(draft().time!) }}</span>
+            <button
+              (click)="removeDraftTime.emit()"
+              class="p-0.5 rounded-full text-gray-500 hover:text-white hover:bg-gray-600/50 transition-colors"
+              title="Remove timestamp"
+              aria-label="Remove timestamp"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+            </button>
+          </span>
+        }
+        <button
+          (click)="addNote.emit()"
+          [disabled]="!draft().text.trim()"
+          title="Ctrl/Cmd + Enter"
+          class="ml-auto px-3 py-1.5 text-sm font-medium rounded-lg bg-green-700 text-white hover:bg-green-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-green-700"
+        >
+          Save note
+        </button>
+      </div>
+      @if (saveFailed()) {
+        <p role="alert" class="px-4 pb-3 text-xs text-red-400">Your last change could not be saved. The browser storage may be full.</p>
+      }
     </div>
-  </div>
 
-  <!-- Notes Content -->
-  <div class="flex-grow flex flex-col bg-gray-900/40 relative min-h-0">
-    @if (formatted()) {
-      <div #rendered data-speech-text [innerHTML]="toHtml(notes())" class="markdown-body w-full h-full overflow-y-auto p-4 text-gray-200 select-text"></div>
-    } @else {
-    <textarea
-      #editor
-      [value]="notes()"
-      (input)="onNotesInput($event); onEditorSelection($event)"
-      (select)="onEditorSelection($event)"
-      (click)="onEditorSelection($event)"
-      (keyup)="onEditorSelection($event)"
-      placeholder="Type your thoughts here..."
-      class="w-full h-full bg-transparent border-none focus:ring-0 p-4 text-gray-200 placeholder-gray-500 resize-none text-base leading-relaxed selection:bg-green-500/30 outline-none"
-    ></textarea>
-    }
-  </div>
-
-  <!-- Footer: view toggle + resize handle (desktop) -->
-  <div class="h-7 bg-gray-900/90 border-t border-gray-700 shrink-0 flex justify-between items-center px-2 select-none">
-      <button
-        (click)="toggleFormatted()"
-        class="text-xs text-gray-400 hover:text-white transition-colors px-2 py-0.5 rounded hover:bg-gray-700/70 cursor-pointer"
-      >
-        {{ formatted() ? 'View markdown' : 'View formatted' }}
-      </button>
-      <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-gray-500 opacity-80 cursor-nwse-resize hidden lg:block" viewBox="0 0 20 20" fill="currentColor">
-        <path d="M16 16L10 10M16 12V16H12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
+    <!-- Saved notes -->
+    <div #list data-speech-text class="flex-1 min-h-32 overflow-y-auto">
+      @for (note of sortedNotes(); track note.id) {
+        <article class="px-4 py-3 border-b border-gray-700/60">
+          <div data-speech-skip class="flex items-center gap-2 mb-1 text-xs text-gray-500">
+            @if (note.time !== null) {
+              <button
+                (click)="seek.emit(note.time)"
+                [title]="'Go to ' + formatTime(note.time)"
+                class="px-1.5 py-0.5 rounded bg-green-500/15 text-green-400 hover:bg-green-500/30 transition-colors tabular-nums font-medium"
+              >{{ formatTime(note.time) }}</button>
+            }
+            <span class="truncate">{{ note.createdAt | date: 'mediumDate' }}</span>
+            @if (edit()?.id !== note.id) {
+              <!-- One edit at a time, so starting another never discards unsaved changes. -->
+              <button
+                (click)="startEdit(note)"
+                [disabled]="!!edit()"
+                [title]="edit() ? 'Finish the open edit first' : 'Edit'"
+                class="ml-auto px-2 py-1 rounded text-gray-400 hover:text-white hover:bg-gray-700/70 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >Edit</button>
+              <button
+                (click)="deleteNote.emit(note.id)"
+                class="px-2 py-1 rounded text-gray-400 hover:text-red-400 hover:bg-gray-700/70 transition-colors"
+              >Delete</button>
+            }
+          </div>
+          @if (edit()?.id === note.id) {
+            <textarea
+              [value]="edit()!.text"
+              (input)="onEditInput($event, note.id)"
+              (select)="onEditorSelection($event, note.id)"
+              (click)="onEditorSelection($event, note.id)"
+              (keyup)="onEditorSelection($event, note.id)"
+              (keydown.control.enter)="saveEdit.emit()"
+              (keydown.meta.enter)="saveEdit.emit()"
+              aria-label="Edit note"
+              class="block w-full h-40 min-h-16 bg-gray-900/60 border border-gray-600 rounded-lg p-3 text-gray-200 resize-y text-base leading-relaxed selection:bg-green-500/30 outline-none focus:border-green-500"
+            ></textarea>
+            <div data-speech-skip class="flex justify-end gap-2 mt-2">
+              <button (click)="editChange.emit(null)" class="px-3 py-1.5 text-sm rounded-lg text-gray-300 hover:text-white hover:bg-gray-700 transition-colors">Cancel</button>
+              <button
+                (click)="saveEdit.emit()"
+                [disabled]="!edit()!.text.trim()"
+                title="Ctrl/Cmd + Enter"
+                class="px-3 py-1.5 text-sm font-medium rounded-lg bg-green-700 text-white hover:bg-green-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >Save changes</button>
+            </div>
+          } @else {
+            <div [innerHTML]="toHtml(note.text)" class="markdown-body text-gray-200 select-text break-words"></div>
+          }
+        </article>
+      } @empty {
+        <p data-speech-skip class="p-4 text-sm text-gray-500">Your saved notes will appear here.</p>
+      }
+    </div>
   </div>
 </div>

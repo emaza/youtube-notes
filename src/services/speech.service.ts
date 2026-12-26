@@ -56,6 +56,8 @@ export class SpeechService {
   readonly paused = signal(false);
   /** Kept when the selection moves elsewhere (e.g. to the Play button). */
   readonly startPoint = signal<SpeechStartPoint | null>(null);
+  /** The clicked word, highlighted. */
+  private markedWord: Range | null = null;
 
   /** Voices installed in the browser; they load asynchronously (see `voiceschanged`). */
   readonly voices = signal<SpeechSynthesisVoice[]>([]);
@@ -147,7 +149,14 @@ export class SpeechService {
     this.markStart(null);
   }
 
+  /** Ranges to keep when the text they are in is moved around the page. */
+  startRanges(): Range[] {
+    return [this.startPoint()?.range, this.markedWord].filter(range => !!range);
+  }
+
   private onSelectionChange() {
+    // Text fields handle their own cursor; here they'd look like a click on the text around them.
+    if (document.activeElement instanceof HTMLTextAreaElement) return;
     const selection = document.getSelection();
     if (!selection?.rangeCount) return;
     const range = selection.getRangeAt(0);
@@ -160,6 +169,7 @@ export class SpeechService {
   }
 
   private markStart(word: Range | null) {
+    this.markedWord = word;
     if (typeof CSS === 'undefined' || !CSS.highlights) return;
     if (word) CSS.highlights.set(START_HIGHLIGHT, new Highlight(word));
     else CSS.highlights.delete(START_HIGHLIGHT);
@@ -199,11 +209,26 @@ export class SpeechService {
   }
 }
 
+/** Cuts between words what has no punctuation for too long (e.g. an auto-generated transcript). */
+function splitLongSentence(sentence: string): string[] {
+  if (sentence.length <= MAX_CHUNK_CHARS) return [sentence];
+  const parts: string[] = [];
+  let current = '';
+  for (const word of sentence.match(/\S+\s*/g) ?? []) {
+    if (current && (current + word).length > MAX_CHUNK_CHARS) {
+      parts.push(current);
+      current = '';
+    }
+    current += word;
+  }
+  return current ? [...parts, current] : parts;
+}
+
 function splitIntoChunks(text: string): string[] {
   const chunks: string[] = [];
   for (const block of text.split(/\n+/).map(b => b.trim()).filter(Boolean)) {
     let current = '';
-    for (const sentence of block.match(/[^.!?;:]+[.!?;:]*\s*/g) ?? [block]) {
+    for (const sentence of (block.match(/[^.!?;:]+[.!?;:]*\s*/g) ?? [block]).flatMap(splitLongSentence)) {
       if (current && (current + sentence).length > MAX_CHUNK_CHARS) {
         chunks.push(current.trim());
         current = '';
