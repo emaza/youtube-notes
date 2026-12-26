@@ -269,14 +269,14 @@ test.describe('Tab windows', () => {
     });
   }
 
-  test('the transcript tab has an icon and no content', async ({ page }) => {
+  test('the transcript tab has an icon and requests nothing when opened', async ({ page }) => {
     const requests = await setup(page);
     await page.goto(WATCH);
     await tab(page, 'Transcript').click();
     await expect(tab(page, 'Transcript').locator('svg')).toBeVisible();
     const panel = page.getByRole('tabpanel', { name: 'Transcript' });
     await expect(panel).toBeVisible();
-    await expect(panel).toBeEmpty();
+    await expect(panel.getByRole('button', { name: 'Load transcript' })).toBeVisible();
     await expect(page.locator('app-comments')).toBeHidden();
     expect(requests).toEqual([]);
   });

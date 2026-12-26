@@ -29,11 +29,12 @@ Protecciones del servidor:
 
 ## Desarrollo local
 
-Requisitos: Node.js 22+.
+Requisitos: Node.js 22+ y, para las transcripciones, Python 3.8+.
 
 ```bash
 npm install
 cp .env.example .env.local   # y pon tu GEMINI_API_KEY
+npm run setup:python         # opcional: transcripciones (crea .venv e instala la librería)
 npm run dev                  # API en :8080 + Angular en http://localhost:3000
 ```
 
@@ -68,6 +69,20 @@ OAuth, como `forMine`, no están disponibles).
 
 Sin `YOUTUBE_API_KEY` el resto de la app funciona igual.
 
+### Transcripción (opcional)
+
+La pestaña *Transcript* tiene un botón que carga la transcripción del vídeo; al pulsar la marca
+de tiempo de una línea, el vídeo salta a ese momento. La obtiene el servidor con la librería de
+Python [youtube-transcript-api](https://github.com/jdepoix/youtube-transcript-api), sin API key
+ni gasto de cuota. `npm run setup:python` la instala en `.venv` (en Debian y Ubuntu hace falta
+antes el paquete `python3-venv`); para usar otro Python, define `PYTHON_BIN`.
+
+Sale en el idioma elegido en *Settings* si el vídeo la tiene, y si no, en el idioma hablado.
+
+La librería no es oficial: puede dejar de funcionar si YouTube cambia, y YouTube suele bloquear
+las IP de proveedores en la nube, así que en un despliegue como Cloud Run puede fallar aunque en
+local funcione.
+
 ## Producción
 
 ```bash
@@ -86,6 +101,7 @@ GEMINI_API_KEY=... APP_PASSWORD=... npm start   # http://localhost:8080
 | `RATE_LIMIT_PER_MINUTE` | no | `10` | Peticiones a la IA por IP y minuto |
 | `RATE_LIMIT_PER_DAY` | no | `200` | Peticiones a la IA por IP y día |
 | `TRUST_PROXY` | no | `1` | Nº de proxies delante del servidor (para obtener la IP real) |
+| `PYTHON_BIN` | no | `.venv`, o `python3` | Python con `youtube-transcript-api`, para las transcripciones |
 | `PORT` | no | `8080` | Puerto |
 | `SERVICE_WORKER` | no | `true` | Con `false` no se instala el service worker de la PWA y se elimina si ya estaba instalado. Recomendado en desarrollo: su caché sirve el código anterior en la primera recarga |
 

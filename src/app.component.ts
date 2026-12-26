@@ -16,6 +16,7 @@ import { AssistantComponent } from './components/assistant/assistant.component';
 import { NotesComponent } from './components/notes/notes.component';
 import { SettingsModalComponent } from './components/settings-modal/settings-modal.component';
 import { CommentsComponent } from './components/comments/comments.component';
+import { TranscriptComponent } from './components/transcript/transcript.component';
 import { SearchResultsComponent } from './components/search-results/search-results.component';
 import { TabWindowComponent } from './components/tab-window/tab-window.component';
 import { TabPanelDirective } from './directives/tab-panel.directive';
@@ -42,6 +43,7 @@ import { LANGUAGES } from './utils/languages';
     NotesComponent,
     SettingsModalComponent,
     CommentsComponent,
+    TranscriptComponent,
     SearchResultsComponent,
     TabWindowComponent,
     TabPanelDirective

@@ -10,6 +10,8 @@ export const RATE_LIMIT_PER_MINUTE = Number(process.env.RATE_LIMIT_PER_MINUTE) |
 export const RATE_LIMIT_PER_DAY = Number(process.env.RATE_LIMIT_PER_DAY) || 200;
 // Opcional: sin ella los comentarios y la búsqueda de vídeos quedan desactivados.
 export const YOUTUBE_API_KEY = process.env.YOUTUBE_API_KEY || '';
+// Python con youtube-transcript-api, para las transcripciones. Sin definir: el de .venv, o python3.
+export const PYTHON_BIN = process.env.PYTHON_BIN || '';
 // Service worker de la PWA: activo salvo SERVICE_WORKER=false (útil en desarrollo,
 // donde su caché sirve el código anterior en la primera recarga).
 export const SERVICE_WORKER = process.env.SERVICE_WORKER !== 'false';
