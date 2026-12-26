@@ -56,6 +56,9 @@ const breadcrumb = (page: Page) => page.getByRole('navigation', { name: 'Breadcr
 const expectLevels = (page: Page, levels: string[]) => expect.poll(() => breadcrumb(page).locator('li a, li h1')
   .evaluateAll(els => els.map(e => e.getAttribute('aria-label') ?? e.textContent!.trim()))).toEqual(levels);
 
+/** Checkboxes of the window to add videos. */
+const savedVideos = (page: Page, name?: RegExp) => dialog(page).getByRole('group', { name: 'Saved videos' }).getByRole('checkbox', { name });
+
 async function menu(page: Page, trigger: string, action: string) {
   await page.getByRole('button', { name: trigger, exact: true }).click();
   await page.getByRole('menuitem', { name: action, exact: true }).click();
@@ -204,8 +207,7 @@ test.describe('Folders', () => {
       await setup(page);
       await page.goto('/folders/home');
       await page.getByRole('button', { name: 'Add video' }).click();
-      await button(page, 'Add').click();
-      await expect(dialog(page).getByRole('alert')).toHaveText('Paste a link or choose a video.');
+      await expect(button(page, 'Add')).toBeDisabled();
       await page.getByLabel('YouTube video or Shorts link').fill('https://example.com/watch');
       await button(page, 'Add').click();
       await expect(dialog(page).getByRole('alert')).toHaveText('That is not a YouTube video or Shorts link.');
@@ -282,25 +284,164 @@ test.describe('Folders', () => {
     await page.goto('/folders/home');
     await page.getByRole('button', { name: 'Add video' }).click();
     await page.getByLabel('Filter saved videos').fill('gam');
-    await expect(dialog(page).getByRole('radio')).toHaveCount(1);
-    await dialog(page).getByRole('radio', { name: /Gamma/ }).check();
+    await expect(savedVideos(page)).toHaveCount(1);
+    await savedVideos(page, /Gamma/).check();
     await expect(dialog(page).getByRole('alert')).toHaveText('');
     await button(page, 'Add').click();
     await expect(folderVideos(page)).toContainText('Gamma');
 
     await page.getByRole('button', { name: 'Add video' }).click();
     // Those already here are not offered.
-    await expect(dialog(page).getByRole('radio')).toHaveCount(2);
+    await expect(savedVideos(page)).toHaveCount(2);
     await page.getByLabel('YouTube video or Shorts link').fill(`https://youtu.be/${C}`);
     await expect(dialog(page).getByRole('alert')).toHaveText('This video is already in this folder.');
     await expect(button(page, 'Add')).toBeDisabled();
     await page.getByLabel('YouTube video or Shorts link').fill(`https://www.youtube.com/shorts/${A}`);
     await expect(dialog(page).getByRole('alert')).toHaveText('This video is in “Work” and will be moved to “Hobbies”.');
-    await button(page, 'Move here').click();
+    await button(page, 'Add').click();
     await expect(folderVideos(page)).toContainText('Alpha');
     // Untouched, also its type and date.
     expect(await storedVideo(page, A)).toEqual(VIDEOS[A]);
     expect((await stored(page)).videoFolder).toEqual({ [A]: 'home', [B]: 'work', [C]: 'home' });
+  });
+
+  test.describe('adding several videos', () => {
+    const D = 'ddddddddddd';
+    const videos = { ...VIDEOS, [D]: video('Delta', 0) };
+    const selectAll = (page: Page) => dialog(page).getByRole('checkbox', { name: 'Select all' });
+    const filter = (page: Page, text: string) => page.getByLabel('Filter saved videos').fill(text);
+    const link = (page: Page) => page.getByLabel('YouTube video or Shorts link');
+    const open = async (page: Page, options: Setup = {}) => {
+      await setup(page, { videos, ...options });
+      await page.goto('/folders/home');
+      await page.getByRole('button', { name: 'Add video' }).click();
+    };
+
+    test('with a click anywhere in their rows or the keyboard, moving some from another folder', async ({ page }) => {
+      await open(page);
+      await expect(button(page, 'Add')).toBeDisabled();
+      await dialog(page).getByText('Channel Gamma').click();
+      await expect(savedVideos(page, /Gamma/)).toBeChecked();
+      await expect(button(page, 'Add')).toBeEnabled();
+      await savedVideos(page, /Delta/).focus();
+      await page.keyboard.press('Space');
+      await expect(dialog(page).getByRole('alert')).toHaveText('');
+      await expect(button(page, 'Add 2 videos')).toBeEnabled();
+      await dialog(page).getByText('In Work').first().click();
+      await expect(dialog(page).getByRole('alert')).toHaveText('1 of these videos is in another folder and will be moved to “Hobbies”.');
+      await savedVideos(page, /Beta/).check();
+      await expect(dialog(page).getByRole('alert')).toHaveText('2 of these videos are in other folders and will be moved to “Hobbies”.');
+      await dialog(page).getByText('Channel Gamma').click();
+      await expect(savedVideos(page, /Gamma/)).not.toBeChecked();
+      await button(page, 'Add 3 videos').click();
+      await expect(dialog(page)).toHaveCount(0);
+      await expect(folderVideos(page).getByRole('listitem')).toHaveCount(3);
+      expect((await stored(page)).videoFolder).toEqual({ [A]: 'home', [B]: 'home', [D]: 'home' });
+      expect(await storedVideo(page, A)).toEqual(VIDEOS[A]);
+    });
+
+    test('Select all takes those filtered, and the filter keeps what is selected', async ({ page }) => {
+      await open(page);
+      await savedVideos(page, /Gamma/).check();
+      await expect(selectAll(page)).toHaveJSProperty('indeterminate', true);
+      await expect(selectAll(page)).not.toBeChecked();
+
+      await filter(page, 'lta');
+      await expect(savedVideos(page)).toHaveCount(1);
+      await expect(selectAll(page)).toHaveJSProperty('indeterminate', false);
+      await expect(dialog(page).getByRole('status')).toHaveText('1 selected');
+      await selectAll(page).check();
+      await expect(savedVideos(page, /Delta/)).toBeChecked();
+      await expect(dialog(page).getByRole('status')).toHaveText('2 selected');
+      await filter(page, 'nothing like this');
+      await expect(selectAll(page)).toBeDisabled();
+      await expect(button(page, 'Add 2 videos')).toBeEnabled();
+
+      await filter(page, '');
+      await expect(savedVideos(page, /Gamma|Delta/).and(page.locator(':checked'))).toHaveCount(2);
+      await expect(selectAll(page)).toHaveJSProperty('indeterminate', true);
+      await selectAll(page).click();
+      await expect(selectAll(page)).toBeChecked();
+      await expect(dialog(page).getByRole('status')).toHaveText('4 selected');
+      // Only those filtered are unselected.
+      await filter(page, 'gamma');
+      await selectAll(page).uncheck();
+      await filter(page, '');
+      await button(page, 'Add 3 videos').click();
+      await expect(dialog(page)).toHaveCount(0);
+      expect((await stored(page)).videoFolder).toEqual({ [A]: 'home', [B]: 'home', [D]: 'home' });
+    });
+
+    test('together with a link, which is counted once', async ({ page }) => {
+      await open(page);
+      await savedVideos(page, /Gamma/).check();
+      await savedVideos(page, /Delta/).check();
+      await link(page).fill(`https://youtu.be/${C}`);
+      await expect(button(page, 'Add 2 videos')).toBeEnabled();
+
+      await link(page).fill('https://example.com/no');
+      await button(page, 'Add 2 videos').click();
+      await expect(dialog(page).getByRole('alert')).toHaveText('That is not a YouTube video or Shorts link.');
+      expect(await stored(page)).toEqual(FOLDERS);
+
+      await link(page).fill(`https://www.youtube.com/shorts/${NEW}`);
+      await button(page, 'Add 3 videos').click();
+      await expect(dialog(page)).toHaveCount(0);
+      expect((await stored(page)).videoFolder).toEqual({ ...FOLDERS.videoFolder, [C]: 'home', [D]: 'home', [NEW]: 'home' });
+      expect(await storedVideo(page, NEW)).toMatchObject({ title: 'New title', type: 'short' });
+
+      // One that is here already doesn't stop the rest.
+      await page.getByRole('button', { name: 'Add video' }).click();
+      await link(page).fill(`https://youtu.be/${NEW}`);
+      await expect(button(page, 'Add')).toBeDisabled();
+      await savedVideos(page, /Alpha/).check();
+      await expect(dialog(page).getByRole('alert')).toContainText('The video of the link is already in this folder.');
+      await button(page, 'Add').click();
+      await expect(folderVideos(page).getByRole('listitem')).toHaveCount(4);
+    });
+
+    test('cancelling adds none, also while the title is being looked for', async ({ page }) => {
+      let answer = () => {};
+      await open(page, { metadata: route => { answer = () => json(route, { title: 'Late title' }); } });
+      await savedVideos(page, /Gamma/).check();
+      await link(page).fill(`https://youtu.be/${NEW}`);
+      const request = page.waitForRequest(/noembed/);
+      await button(page, 'Add 2 videos').click();
+      await request;
+      await button(page, 'Cancel').click();
+      const response = page.waitForResponse(/noembed/);
+      answer();
+      await response;
+      await page.waitForTimeout(300);
+      expect(await stored(page)).toEqual(FOLDERS);
+      expect(await storedVideo(page, NEW)).toBeNull();
+      // It starts again with none.
+      await page.getByRole('button', { name: 'Add video' }).click();
+      await expect(dialog(page).getByRole('status')).toHaveText('0 selected');
+    });
+
+    test('if the folder cannot be saved none is added, and the selection stays', async ({ page }) => {
+      await open(page);
+      // There is still room for the new video, but not for the folders.
+      await page.evaluate(() => {
+        const setItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (key === 'yt-folders') throw new DOMException('full', 'QuotaExceededError');
+          setItem.call(this, key, value);
+        };
+      });
+      await savedVideos(page, /Gamma/).check();
+      await savedVideos(page, /Delta/).check();
+      await link(page).fill(`https://youtu.be/${NEW}`);
+      await button(page, 'Add 3 videos').click();
+      await expect(page.getByText('It could not be saved')).toBeVisible();
+      await expect(button(page, 'Add 3 videos')).toBeEnabled();
+      await expect(dialog(page).getByRole('status')).toHaveText('2 selected');
+      await expect(link(page)).toHaveValue(`https://youtu.be/${NEW}`);
+      expect(await stored(page)).toEqual(FOLDERS);
+      expect(await storedVideo(page, NEW)).toBeNull();
+      expect(await storedVideo(page, C)).toEqual(VIDEOS[C]);
+    });
   });
 
   test('moving, removing and deleting the videos of a folder', async ({ page }) => {
@@ -468,7 +609,7 @@ test.describe('Folders', () => {
     const work = page.getByRole('region', { name: 'Work' });
     await expect(work.getByRole('listitem')).toHaveCount(2);
     await work.getByRole('button', { name: 'Add video' }).click();
-    await dialog(page).getByRole('radio', { name: /Gamma/ }).check();
+    await savedVideos(page, /Gamma/).check();
     await button(page, 'Add').click();
     await expect(work.getByRole('listitem')).toHaveCount(3);
 
@@ -659,6 +800,17 @@ test.describe('Folders on mobile', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeInViewport();
     await breadcrumb(page).getByRole('link', { name: 'Folders' }).tap();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Folders');
+  });
+
+  test('several videos are added by touching their rows', async ({ page }) => {
+    await setup(page);
+    await page.goto('/folders/home');
+    await page.getByRole('button', { name: 'Add video' }).tap();
+    await dialog(page).getByText('Channel Alpha').tap();
+    await dialog(page).getByText('Channel Gamma').tap();
+    await expect(button(page, 'Add 2 videos')).toBeInViewport();
+    await button(page, 'Add 2 videos').tap();
+    await expect(folderVideos(page).getByRole('listitem')).toHaveCount(2);
   });
 
   test('the actions are there without a mouse', async ({ page }) => {

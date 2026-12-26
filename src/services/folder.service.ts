@@ -84,11 +84,11 @@ export class FolderService {
     }));
   }
 
-  /** Moves a video to a folder. */
-  move(videoId: string, folderId: string): boolean {
+  /** Moves the videos to a folder: all of them or, if it can't be done, none. */
+  move(videoIds: string[], folderId: string): boolean {
     return this.change(data => missingFolder(data, folderId) ?? {
       ...data,
-      videoFolder: { ...data.videoFolder, [videoId]: folderId }
+      videoFolder: { ...data.videoFolder, ...Object.fromEntries(videoIds.map(id => [id, folderId])) }
     });
   }
 

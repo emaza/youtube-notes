@@ -2,9 +2,10 @@ import { Component, ChangeDetectionStrategy, DestroyRef, inject, input, output, 
 import { ModalComponent } from '../modal/modal.component';
 import { Folder, FolderService } from '../../services/folder.service';
 import { SessionListService } from '../../services/session-list.service';
+import { plural } from '../../utils/plural';
 import { extractVideoId, videoTypeOf } from '../../utils/youtube';
 
-/** Puts a video in a folder without opening it: from its link, or one of the saved ones. */
+/** Puts videos in a folder without opening them: one from its link, and any of the saved ones. */
 @Component({
   selector: 'app-add-video-modal',
   standalone: true,
@@ -21,9 +22,10 @@ export class AddVideoModalComponent {
 
   close = output<void>();
 
+  plural = plural;
+
   link = signal('');
-  /** Saved video chosen instead of a link. */
-  selected = signal<string | null>(null);
+  private checked = signal<ReadonlySet<string>>(new Set());
   query = signal('');
   saving = signal(false);
   invalidLink = signal(false);
@@ -35,30 +37,52 @@ export class AddVideoModalComponent {
     return this.others().filter(v => v.title.toLowerCase().includes(query) || v.channelTitle?.toLowerCase().includes(query));
   });
 
-  videoId = computed(() => this.selected() ?? extractVideoId(this.link().trim()));
-  currentFolder = computed(() => this.folders.folderOf(this.videoId()));
-  alreadyHere = computed(() => this.currentFolder()?.id === this.folder().id);
+  /** Saved videos chosen, also those hidden by the filter. */
+  selected = computed(() => new Set(this.others().map(v => v.videoId).filter(id => this.checked().has(id))));
+  /** Of those shown by the filter. */
+  allSelected = computed(() => this.filtered().length > 0 && this.filtered().every(v => this.selected().has(v.videoId)));
+  someSelected = computed(() => !this.allSelected() && this.filtered().some(v => this.selected().has(v.videoId)));
+
+  linkId = computed(() => extractVideoId(this.link().trim()));
+  linkAlreadyHere = computed(() => this.folders.folderOf(this.linkId())?.id === this.folder().id);
+  /** Everything to add, each video once. */
+  videoIds = computed(() => {
+    const id = this.linkId();
+    return [...new Set(id && !this.linkAlreadyHere() ? [...this.selected(), id] : this.selected())];
+  });
+  /** Those taken from other folders. */
+  moved = computed(() => this.videoIds().filter(id => this.folders.folderOf(id)));
+  /** The button is enabled with a wrong link, to say what is wrong with it. */
+  canAdd = computed(() => this.videoIds().length > 0 || (!!this.link().trim() && !this.linkId()));
 
   onLink(event: Event) {
     this.link.set((event.target as HTMLInputElement).value);
-    this.selected.set(null);
     this.invalidLink.set(false);
   }
 
-  select(videoId: string) {
-    this.selected.set(videoId);
-    this.link.set('');
-    this.invalidLink.set(false);
+  toggle(videoId: string) {
+    this.setSelected([videoId], !this.selected().has(videoId));
+  }
+
+  /** Those shown by the filter; the rest stay as they are. */
+  toggleAll() {
+    this.setSelected(this.filtered().map(v => v.videoId), !this.allSelected());
+  }
+
+  private setSelected(videoIds: string[], selected: boolean) {
+    const ids = new Set(this.selected());
+    for (const id of videoIds) selected ? ids.add(id) : ids.delete(id);
+    this.checked.set(ids);
   }
 
   async add(event: Event) {
     event.preventDefault();
-    const videoId = this.videoId();
-    this.invalidLink.set(!videoId);
-    if (!videoId || this.alreadyHere() || this.saving()) return;
+    const linkId = this.linkId();
+    this.invalidLink.set(!!this.link().trim() && !linkId);
+    if (this.invalidLink() || !this.videoIds().length || this.saving()) return;
     this.saving.set(true);
-    // The type only counts for videos not saved yet, which always come from a link.
-    const added = await this.sessions.addToFolder(videoId, videoTypeOf(this.link()), this.folder().id, () => this.destroyRef.destroyed);
+    const link = linkId && !this.linkAlreadyHere() ? { videoId: linkId, type: videoTypeOf(this.link()) } : null;
+    const added = await this.sessions.addToFolder([...this.selected()], link, this.folder().id, () => this.destroyRef.destroyed);
     this.saving.set(false);
     if (added) this.close.emit();
   }

@@ -99,20 +99,34 @@ export class SessionListService {
   }
 
   /**
-   * Puts a video in a folder, saving it first if it isn't saved. If its title can't be found it is
-   * saved without it: it is listed as untitled, and opening it looks for the title again.
+   * Puts saved videos in a folder and, with them, the one of a link, which is saved first if it
+   * isn't: all of them or none. If its title can't be found it is saved without it: it is listed as
+   * untitled, and opening it looks for the title again.
    * `cancelled` tells if it was cancelled meanwhile, and then nothing is saved.
    */
-  async addToFolder(videoId: string, type: VideoType, folderId: string, cancelled: () => boolean): Promise<boolean> {
-    if (this.folders.get(folderId) && !this.storageService.getVideoData(videoId)) {
-      const { title, channelTitle, channelUrl } = await this.metadata.fetch(videoId);
+  async addToFolder(
+    videoIds: string[], link: { videoId: string; type: VideoType } | null, folderId: string, cancelled: () => boolean
+  ): Promise<boolean> {
+    let newId: string | null = null;
+    if (link && this.folders.get(folderId) && !this.storageService.getVideoData(link.videoId)) {
+      const { title, channelTitle, channelUrl } = await this.metadata.fetch(link.videoId);
       if (cancelled()) return false;
-      if (!this.save(videoId, title, channelTitle, channelUrl, type)) {
+      // It may have been saved in another tab meanwhile.
+      if (!this.storageService.getVideoData(link.videoId)) newId = link.videoId;
+      if (!this.save(link.videoId, title, channelTitle, channelUrl, link.type)) {
         this.folders.error.set(STORAGE_FULL_ERROR);
         return false;
       }
     }
-    return this.folders.move(videoId, folderId);
+
+    const ids = new Set(link ? [...videoIds, link.videoId] : videoIds);
+    if (this.folders.move([...ids], folderId)) return true;
+    // Just saved above, so there is nothing in it to lose.
+    if (newId) {
+      this.storageService.deleteVideoData(newId);
+      this.refresh();
+    }
+    return false;
   }
 
   setSearchQuery(query: string) {
