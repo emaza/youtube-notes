@@ -10,9 +10,9 @@
         Saved Sessions
       </h2>
 
-      <button type="button" (click)="openFolder.emit(null)" class="btn-secondary px-3! py-1!">Folders</button>
+      <button type="button" (click)="openGroup.emit({ kind: 'folder', id: null })" class="btn-secondary px-3! py-1!">Folders</button>
 
-      @if (folders.folders().length) {
+      @if (folders.groups().length) {
         <button
           type="button"
           [attr.aria-pressed]="noFolderOnly()"
@@ -134,18 +134,34 @@
             @if (folders.folderOf(video.videoId); as folder) {
               <button
                 type="button"
-                (click)="openFolder.emit(folder.id); $event.stopPropagation()"
+                (click)="openGroup.emit({ kind: 'folder', id: folder.id }); $event.stopPropagation()"
                 [title]="'Open folder ' + folder.name"
                 class="mt-1.5 flex max-w-full items-center gap-1 text-xs text-purple-400 hover:text-purple-300 hover:underline"
               >
-                <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                  <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
-                </svg>
+                <app-group-icon kind="folder" class="h-3.5 w-3.5"></app-group-icon>
                 <span class="truncate">{{ folder.name }}</span>
               </button>
             }
+            <app-collection-tags
+              class="mt-1.5 block empty:hidden"
+              [videoId]="video.videoId"
+              [max]="3"
+              (openGroup)="openGroup.emit($event)"
+              (click)="$event.stopPropagation()"
+            ></app-collection-tags>
           </div>
         </div>
+
+        <!-- Collections Button -->
+        <button
+          type="button"
+          (click)="dialogs.open({ kind: 'collections', videoId: video.videoId }); $event.stopPropagation()"
+          class="absolute top-2 right-20 bg-gray-700 hover:bg-gray-600 text-white p-1.5 rounded-full opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity shadow-sm z-10"
+          title="Collections…"
+          aria-label="Collections…"
+        >
+          <app-group-icon kind="collection" class="h-4 w-4"></app-group-icon>
+        </button>
 
         <!-- Move Button -->
         <button

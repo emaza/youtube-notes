@@ -1,0 +1,11 @@
+<app-modal heading="Delete collection" (close)="close.emit()">
+  <p class="break-words">Do you want to delete the collection <strong class="text-white">{{ collection().name }}</strong>?</p>
+  @if (videoCount(); as count) {
+    <p class="mt-3">Only the collection is deleted: its {{ plural(count, 'video') }} will be kept, with all {{ count === 1 ? 'its' : 'their' }} notes and in the same {{ count === 1 ? 'folder' : 'folders' }}.</p>
+  } @else {
+    <p class="mt-3 text-gray-400">It is empty.</p>
+  }
+
+  <button modalActions type="button" cdkFocusInitial (click)="close.emit()" class="btn-secondary">Cancel</button>
+  <button modalActions type="button" (click)="confirm()" class="btn-danger">Delete collection</button>
+</app-modal>

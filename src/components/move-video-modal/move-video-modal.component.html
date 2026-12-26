@@ -6,7 +6,7 @@
       <input type="radio" name="folder" [checked]="selected() === null" (change)="selected.set(null)" class="accent-purple-500">
       <span class="italic text-gray-400">No folder</span>
     </label>
-    @for (folder of folders.folders(); track folder.id) {
+    @for (folder of folders.groups(); track folder.id) {
       <label class="choice">
         <input type="radio" name="folder" [checked]="selected() === folder.id" (change)="selected.set(folder.id)" class="accent-purple-500">
         <span class="truncate">{{ folder.name }}</span>

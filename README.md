@@ -12,6 +12,16 @@ filtro *No folder*. Al borrar una carpeta, sus vídeos se conservan salvo que ma
 Las carpetas se guardan en `localStorage` (clave `yt-folders`) y van siempre en los backups; al
 importar uno se añaden a las que ya hay, uniendo las que coinciden en identificador o nombre.
 
+Las colecciones (`/collections`, en la pestaña junto a *Folders*) son etiquetas: un vídeo puede estar
+en varias, sea cual sea su carpeta. Se cambian con *Collections…* en cada vídeo de la página principal,
+de las carpetas y de las colecciones, y en el vídeo abierto; borrar una colección nunca borra sus
+vídeos. Se guardan aparte (clave `yt-collections`) y también van en los backups; al importar uno, las
+etiquetas de cada vídeo se suman a las que ya tiene.
+
+Las carpetas y colecciones se ven como tarjetas (*Grid*), tabla (*Table*) o lista con sus vídeos al
+lado (*Preview*), y los vídeos de cada una como tarjetas o tabla. Se recuerda la última vista elegida
+en cada caso.
+
 ## Arquitectura
 
 ```

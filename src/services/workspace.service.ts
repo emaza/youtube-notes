@@ -5,7 +5,7 @@ import { PlayerService } from './player.service';
 import { TranscriptStoreService } from './transcript-store.service';
 import { SessionListService } from './session-list.service';
 import { BrowserUrlService } from './browser-url.service';
-import { FolderService } from './folder.service';
+import { injectGroups } from './groups';
 import { VideoMetadataService } from './video-metadata.service';
 import { extractVideoId, buildVideoUrl, videoTypeOf, watchUrl } from '../utils/youtube';
 import { EMPTY_DRAFT, Note, NoteDraft, NoteEdit, newNoteId } from '../utils/notes';
@@ -22,7 +22,7 @@ export class WorkspaceService {
   private browserUrl = inject(BrowserUrlService);
   private player = inject(PlayerService);
   private transcriptStore = inject(TranscriptStoreService);
-  private folders = inject(FolderService);
+  private groups = injectGroups();
   private metadata = inject(VideoMetadataService);
 
   // --- State ---
@@ -186,13 +186,14 @@ export class WorkspaceService {
     this.sessions.currentPage.set(1);
   }
 
-  /** Deletes everything saved about the videos, also their place in a folder. */
+  /** Deletes everything saved about the videos, also their place in folders and collections. */
   deleteVideos(ids: string[]) {
     for (const id of ids) {
       this.storageService.deleteVideoData(id);
       this.transcriptStore.delete(id);
     }
-    this.folders.remove(ids);
+    this.groups.folder.remove(ids);
+    this.groups.collection.remove(ids);
     this.sessions.refresh();
     if (ids.includes(this.videoId()!)) {
       this.youtubeUrl.set('');

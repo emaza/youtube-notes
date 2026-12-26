@@ -1,6 +1,7 @@
 import { Component, ChangeDetectionStrategy, inject, input, output, computed, signal } from '@angular/core';
 import { ModalComponent } from '../modal/modal.component';
-import { Folder, FolderService } from '../../services/folder.service';
+import { FolderService } from '../../services/folder.service';
+import { Group } from '../../services/group.service';
 import { SessionListService } from '../../services/session-list.service';
 import { WorkspaceService } from '../../services/workspace.service';
 import { plural } from '../../utils/plural';
@@ -19,11 +20,11 @@ export class DeleteFolderModalComponent {
   private workspace = inject(WorkspaceService);
   plural = plural;
 
-  folder = input.required<Folder>();
+  folder = input.required<Group>();
 
   close = output<void>();
 
-  videos = computed(() => this.sessions.byFolder().get(this.folder().id) ?? []);
+  videos = computed(() => this.sessions.videosIn('folder', this.folder().id));
   deleteVideos = signal(false);
   /** Second step: the videos as they are told in the summary, so nothing else is deleted. */
   summary = signal<{ videoIds: string[]; notes: number } | null>(null);

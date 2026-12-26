@@ -1,4 +1,4 @@
-<app-modal [heading]="'Add video to ' + folder().name" (close)="close.emit()">
+<app-modal [heading]="'Add video to ' + group().name" (close)="close.emit()">
   <form id="add-video-form" (submit)="add($event)">
     <label for="add-video-link" class="mb-2 block font-medium text-gray-400">YouTube video or Shorts link</label>
     <input
@@ -64,14 +64,14 @@
       <span class="text-red-400">That is not a YouTube video or Shorts link.</span>
     } @else {
       @if (linkAlreadyHere()) {
-        <span class="block text-gray-400">{{ selected().size ? 'The video of the link' : 'This video' }} is already in this folder.</span>
+        <span class="block text-gray-400">{{ selected().size ? 'The video of the link' : 'This video' }} is already in this {{ kind() }}.</span>
       }
       @if (moved().length) {
         <span class="block text-yellow-500">
           @if (videoIds().length === 1) {
-            This video is in “{{ folders.folderOf(moved()[0])?.name }}” and will be moved to “{{ folder().name }}”.
+            This video is in “{{ folders.folderOf(moved()[0])?.name }}” and will be moved to “{{ group().name }}”.
           } @else {
-            {{ moved().length }} of these videos {{ moved().length === 1 ? 'is in another folder' : 'are in other folders' }} and will be moved to “{{ folder().name }}”.
+            {{ moved().length }} of these videos {{ moved().length === 1 ? 'is in another folder' : 'are in other folders' }} and will be moved to “{{ group().name }}”.
           }
         </span>
       }

@@ -1,6 +1,8 @@
-import { Injectable, signal, computed, inject } from '@angular/core';
+import { Injectable, Signal, signal, computed, inject } from '@angular/core';
 import { StorageService, SavedVideoSummary, VideoType } from './storage.service';
-import { FolderService, STORAGE_FULL_ERROR } from './folder.service';
+import { FolderService } from './folder.service';
+import { GroupKind, STORAGE_FULL_ERROR } from './group.service';
+import { injectGroups } from './groups';
 import { VideoMetadataService } from './video-metadata.service';
 
 export type SessionTypeFilter = 'all' | 'video' | 'short';
@@ -12,6 +14,7 @@ export type SessionTypeFilter = 'all' | 'video' | 'short';
 export class SessionListService {
   private storageService = inject(StorageService);
   private folders = inject(FolderService);
+  private groups = injectGroups();
   private metadata = inject(VideoMetadataService);
 
   savedVideos = signal<SavedVideoSummary[]>([]);
@@ -42,15 +45,11 @@ export class SessionListService {
     );
   });
 
-  /** Videos of each folder, by its id. */
-  byFolder = computed(() => {
-    const videos = new Map<string, SavedVideoSummary[]>();
-    for (const video of this.savedVideos()) {
-      const folder = this.folders.folderOf(video.videoId);
-      if (folder) videos.set(folder.id, [...(videos.get(folder.id) ?? []), video]);
-    }
-    return videos;
-  });
+  /** Videos of each folder and of each collection, by its id. */
+  private byGroup: Record<GroupKind, Signal<Map<string, SavedVideoSummary[]>>> = {
+    folder: computed(() => this.groupVideos('folder')),
+    collection: computed(() => this.groupVideos('collection'))
+  };
 
   savedIds = computed(() => new Set(this.savedVideos().map(v => v.videoId)));
 
@@ -82,6 +81,22 @@ export class SessionListService {
     });
   }
 
+  /** The saved videos of a folder or collection. */
+  videosIn(kind: GroupKind, id: string): SavedVideoSummary[] {
+    return this.byGroup[kind]().get(id) ?? [];
+  }
+
+  private groupVideos(kind: GroupKind): Map<string, SavedVideoSummary[]> {
+    const videos = new Map<string, SavedVideoSummary[]>();
+    for (const video of this.savedVideos()) {
+      for (const { id } of this.groups[kind].groupsOf(video.videoId)) {
+        if (!videos.has(id)) videos.set(id, []);
+        videos.get(id)!.push(video);
+      }
+    }
+    return videos;
+  }
+
   /** Reloads the list from storage (after saving, deleting or importing). */
   refresh() {
     this.savedVideos.set(this.storageService.getAllSavedVideos());
@@ -99,28 +114,29 @@ export class SessionListService {
   }
 
   /**
-   * Puts saved videos in a folder and, with them, the one of a link, which is saved first if it
+   * Puts saved videos in a folder or collection and, with them, the one of a link, which is saved first if it
    * isn't: all of them or none. If its title can't be found it is saved without it: it is listed as
    * untitled, and opening it looks for the title again.
    * `cancelled` tells if it was cancelled meanwhile, and then nothing is saved.
    */
-  async addToFolder(
-    videoIds: string[], link: { videoId: string; type: VideoType } | null, folderId: string, cancelled: () => boolean
+  async addToGroup(
+    kind: GroupKind, groupId: string, videoIds: string[], link: { videoId: string; type: VideoType } | null, cancelled: () => boolean
   ): Promise<boolean> {
+    const groups = this.groups[kind];
     let newId: string | null = null;
-    if (link && this.folders.get(folderId) && !this.storageService.getVideoData(link.videoId)) {
+    if (link && groups.get(groupId) && !this.storageService.getVideoData(link.videoId)) {
       const { title, channelTitle, channelUrl } = await this.metadata.fetch(link.videoId);
       if (cancelled()) return false;
       // It may have been saved in another tab meanwhile.
       if (!this.storageService.getVideoData(link.videoId)) newId = link.videoId;
       if (!this.save(link.videoId, title, channelTitle, channelUrl, link.type)) {
-        this.folders.error.set(STORAGE_FULL_ERROR);
+        groups.error.set(STORAGE_FULL_ERROR);
         return false;
       }
     }
 
     const ids = new Set(link ? [...videoIds, link.videoId] : videoIds);
-    if (this.folders.move([...ids], folderId)) return true;
+    if (groups.add([...ids], groupId)) return true;
     // Just saved above, so there is nothing in it to lose.
     if (newId) {
       this.storageService.deleteVideoData(newId);
