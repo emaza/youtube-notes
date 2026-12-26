@@ -55,6 +55,7 @@ export class TranscriptComponent {
     // A new video shows its saved transcript; without one, nothing is fetched until requested.
     effect(() => {
       const videoId = this.videoId();
+      this.store.restored();
       untracked(() => this.showSaved(videoId));
     });
     inject(DestroyRef).onDestroy(() => {

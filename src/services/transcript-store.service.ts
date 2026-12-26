@@ -12,6 +12,7 @@ interface SavedTranscript {
 const DB_NAME = 'yt-notetaker';
 const STORE = 'transcripts';
 const SIZE_INDEX = 'size';
+const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
 /**
  * Transcripts kept in IndexedDB, one per video: localStorage is too small for them. If it can't be
@@ -23,6 +24,8 @@ const SIZE_INDEX = 'size';
 export class TranscriptStoreService {
   /** What is saved; updated by `refreshUsage`. */
   readonly usage = signal({ count: 0, bytes: 0 });
+  /** Changes when a backup is restored, so the open video can show its transcript. */
+  readonly restored = signal(0);
 
   private db: Promise<IDBDatabase> | null = null;
 
@@ -37,9 +40,34 @@ export class TranscriptStoreService {
   }
 
   async save(videoId: string, transcript: Transcript) {
-    const size = new Blob([JSON.stringify(transcript)]).size;
-    const saved: SavedTranscript = { videoId, transcript, savedAt: Date.now(), size };
-    await this.write(store => store.put(saved));
+    await this.write(store => store.put(toSaved(videoId, transcript)));
+  }
+
+  /** All of them by video id, for a backup. Unlike the rest, it fails if they can't be read. */
+  async getAll(): Promise<Record<string, Transcript>> {
+    const saved = await this.run<SavedTranscript[]>('readonly', store => store.getAll());
+    return Object.fromEntries(saved.map(({ videoId, transcript }) => [videoId, transcript]));
+  }
+
+  /**
+   * Saves the transcripts of a backup over the current ones, all or none, and returns how many.
+   * What doesn't look like a transcript is ignored.
+   */
+  async restore(backup: unknown): Promise<number> {
+    const entries = Object.entries(backup && typeof backup === 'object' ? backup : {})
+      .filter((entry): entry is [string, Transcript] => VIDEO_ID_RE.test(entry[0]) && isTranscript(entry[1]));
+    if (!entries.length) return 0;
+
+    const db = await this.open();
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(STORE, 'readwrite');
+      for (const [videoId, transcript] of entries) transaction.objectStore(STORE).put(toSaved(videoId, transcript));
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = transaction.onabort = () => reject(transaction.error);
+    });
+    this.restored.update(n => n + 1);
+    await this.refreshUsage();
+    return entries.length;
   }
 
   delete(videoId: string) {
@@ -110,4 +138,16 @@ export class TranscriptStoreService {
     });
     return this.db;
   }
+}
+
+function toSaved(videoId: string, transcript: Transcript): SavedTranscript {
+  return { videoId, transcript, savedAt: Date.now(), size: new Blob([JSON.stringify(transcript)]).size };
+}
+
+function isTranscript(value: any): value is Transcript {
+  return typeof value?.language === 'string'
+    && typeof value.languageCode === 'string'
+    && Array.isArray(value.segments)
+    && value.segments.length > 0
+    && value.segments.every((s: any) => Number.isFinite(s?.start) && typeof s.text === 'string');
 }

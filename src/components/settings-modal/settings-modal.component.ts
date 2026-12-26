@@ -38,6 +38,8 @@ export class SettingsModalComponent {
 
   storageStats = signal({ kb: '0.00', mb: '0.00', bytes: 0 });
 
+  backupTranscripts = signal(this.storageService.getAppSettings()?.backupTranscripts ?? false);
+
   /** Saved reading voice (`voiceURI`); empty means automatic. */
   voiceURI = signal(this.storageService.getAppSettings()?.voiceURI ?? '');
   /** Browser voices that speak the configured language (first one wins on a repeated voiceURI). */
@@ -119,6 +121,11 @@ export class SettingsModalComponent {
     this.searchCache.setMaxSearches(Number(input.value));
     input.value = String(this.searchCache.maxSearches());
     this.storageStats.set(this.storageService.getStorageUsage());
+  }
+
+  onBackupTranscriptsChange(event: Event) {
+    this.backupTranscripts.set((event.target as HTMLInputElement).checked);
+    this.storageService.saveAppSettings({ backupTranscripts: this.backupTranscripts() });
   }
 
   clearSearchCache() {

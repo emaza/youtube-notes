@@ -135,11 +135,21 @@
           >
             Delete saved transcripts
           </button>
-          <p class="mt-1 text-xs text-gray-500">Loaded transcripts are kept in this browser (IndexedDB), apart from Local Storage. They are not included in backups; you can load them again from YouTube.</p>
+          <p class="mt-1 text-xs text-gray-500">Loaded transcripts are kept in this browser (IndexedDB), apart from Local Storage. They are only included in backups if you check it below.</p>
         </div>
 
         <div class="border-t border-gray-700 pt-4">
           <p class="text-sm text-gray-400 mb-4">Manage your saved data.</p>
+
+          <label class="flex items-center gap-2 mb-3 text-sm text-gray-200 cursor-pointer">
+            <input
+              type="checkbox"
+              [checked]="backupTranscripts()"
+              (change)="onBackupTranscriptsChange($event)"
+              class="h-4 w-4 accent-purple-500 cursor-pointer"
+            >
+            Include transcripts when exporting
+          </label>
 
           <div class="space-y-3">
             <button 

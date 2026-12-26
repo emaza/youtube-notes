@@ -43,7 +43,9 @@ async function setup(page: Page, handler: Handler = (url, route) => json(route, 
     return json(route, url.pathname === '/api/config' ? { serviceWorker: false } : {});
   });
   await page.addInitScript(() => {
-    if (window === window.top) localStorage.setItem('yt-notetaker-settings', JSON.stringify({ language: 'es' }));
+    // Not again on reload, which must keep what the test changed.
+    if (window !== window.top || localStorage.getItem('yt-notetaker-settings')) return;
+    localStorage.setItem('yt-notetaker-settings', JSON.stringify({ language: 'es' }));
   });
   await page.addInitScript(() => {
     if (window !== window.top) return;
@@ -256,5 +258,84 @@ test.describe('Transcript', () => {
     await expect(page.locator('app-settings-modal').getByText(/^\s*Version/)).toBeInViewport();
     await page.getByRole('button', { name: 'Import Backup' }).scrollIntoViewIfNeeded();
     await expect(page.getByRole('button', { name: 'Import Backup' })).toBeInViewport();
+  });
+
+  const exportBackup = async (page: Page) => {
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export Backup' }).click();
+    const chunks: Buffer[] = [];
+    for await (const chunk of await (await download).createReadStream()) chunks.push(chunk as Buffer);
+    return JSON.parse(Buffer.concat(chunks).toString());
+  };
+
+  const importBackup = async (page: Page, backup: object, message: string) => {
+    await openSettings(page);
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Import Backup' }).click();
+    await (await chooser).setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+    await expect(page.getByText(message, { exact: true })).toBeVisible();
+  };
+
+  const checkbox = (page: Page) => page.getByLabel('Include transcripts when exporting');
+
+  test('backup: with the checkbox it takes the transcripts, and importing it elsewhere restores them', async ({ page, browser }) => {
+    await setup(page);
+    await loadButton(page).click();
+    await expect(panel(page).getByText(`inicio de ${VIDEO_A}`)).toBeVisible();
+    await page.getByLabel('New note').fill('una nota');
+    await page.getByRole('button', { name: 'Save note' }).click();
+
+    await openSettings(page);
+    await expect(checkbox(page)).not.toBeChecked();
+    expect(Object.keys(await exportBackup(page))).toEqual([VIDEO_A]);
+
+    await openSettings(page);
+    await checkbox(page).check();
+    const backup = await exportBackup(page);
+    expect(backup[VIDEO_A].notes).toHaveLength(1);
+    expect(backup.$transcripts).toEqual({ [VIDEO_A]: transcriptOf(VIDEO_A) });
+    await page.reload();
+    await openSettings(page);
+    await expect(checkbox(page)).toBeChecked();
+
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1200 } });
+    const other = await context.newPage();
+    const requests = await setup(other);
+    await expect(loadButton(other)).toBeVisible();
+    await importBackup(other, backup, 'Successfully restored 1 sessions and 1 transcripts.');
+    // The open video shows it at once.
+    await expect(panel(other).getByText(`inicio de ${VIDEO_A}`)).toBeVisible();
+    await expect(other.getByTestId('saved-transcripts')).toContainText(/1 \(/);
+    await other.reload();
+    await expect(panel(other).getByText(`inicio de ${VIDEO_A}`)).toBeAttached();
+    expect(requests).toHaveLength(0);
+    await context.close();
+  });
+
+  test('a backup without transcripts keeps the saved ones, and invalid ones are ignored', async ({ page }) => {
+    await setup(page);
+    await loadButton(page).click();
+    await expect(panel(page).getByText(`inicio de ${VIDEO_A}`)).toBeVisible();
+    const session = { title: 'x', notes: 'texto antiguo', messages: [], lastUpdated: 1, type: 'video' };
+    await importBackup(page, { [VIDEO_A]: session }, 'Successfully restored 1 sessions.');
+    await expect(panel(page).getByText(`inicio de ${VIDEO_A}`)).toBeVisible();
+
+    await page.reload();
+    await importBackup(page, {
+      [VIDEO_A]: session,
+      $transcripts: { [VIDEO_A]: { segments: 'no' }, [VIDEO_B]: { language: 'x', languageCode: 'x', segments: [{ start: 'a', text: 1 }] }, bad: transcriptOf('bad') }
+    }, 'Successfully restored 1 sessions.');
+    await expect(page.getByTestId('saved-transcripts')).toContainText(/1 \(/);
+    await expect(panel(page).getByText(`inicio de ${VIDEO_A}`)).toBeAttached();
+  });
+
+  test('a backup is imported even if its transcripts cannot be saved', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }));
+    await setup(page);
+    await importBackup(page, {
+      [VIDEO_A]: { title: 'x', notes: 'texto antiguo', messages: [], lastUpdated: 1, type: 'video' },
+      $transcripts: { [VIDEO_A]: transcriptOf(VIDEO_A) }
+    }, 'Successfully restored 1 sessions. The transcripts could not be saved.');
+    await expect(page.locator('app-notes').getByText('texto antiguo')).toBeAttached();
   });
 });

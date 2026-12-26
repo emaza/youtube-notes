@@ -81,8 +81,8 @@ El altavoz la lee en voz alta con una voz de su idioma: desde el principio, desd
 la que hagas clic o solo el texto seleccionado.
 
 Se guarda en el navegador (IndexedDB) y aparece al volver a abrir el vídeo sin pedirla de nuevo;
-*Update* la vuelve a pedir. *Settings* muestra cuánto ocupan y permite borrarlas. No se incluyen en
-los backups, y se borran al borrar el vídeo de *My videos*.
+*Update* la vuelve a pedir. *Settings* muestra cuánto ocupan y permite borrarlas. Van en los
+backups solo si marcas la casilla de *Settings*, y se borran al borrar el vídeo de *My videos*.
 
 Sale en el idioma elegido en *Settings* si el vídeo la tiene, y si no, en el idioma hablado.
 
