@@ -29,7 +29,7 @@ transcriptRouter.get('/transcript', transcriptLimiter, async (req, res) => {
   try {
     const result = await runScript(videoId, language);
     if (!result.error) return res.json(result);
-    if (result.error === 'no_transcript') return res.json({ language: '', segments: [] });
+    if (result.error === 'no_transcript') return res.json({ language: '', languageCode: '', segments: [] });
     const [status, error] = ERRORS[result.error] ?? [502, 'Could not get the transcript from YouTube.'];
     res.status(status).json({ error });
   } catch (error) {

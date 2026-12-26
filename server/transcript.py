@@ -2,7 +2,7 @@
 
 Usage: python transcript.py VIDEO_ID PREFERRED_LANGUAGE
 
-Prints {"language", "segments": [{"start", "text"}]} or {"error": CODE}.
+Prints {"language", "languageCode", "segments": [{"start", "text"}]} or {"error": CODE}.
 """
 import json
 import sys
@@ -56,6 +56,7 @@ def get_transcript(video_id, preferred):
     ]
     return {
         "language": transcript.language,
+        "languageCode": transcript.language_code,
         "segments": [s for s in segments if s["text"]],
     }
 

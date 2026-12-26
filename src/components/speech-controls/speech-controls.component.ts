@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, input, output, signal, computed, inject } from '@angular/core';
+import { Component, ChangeDetectionStrategy, input, output, signal, computed, inject, booleanAttribute } from '@angular/core';
 import { SpeechService } from '../../services/speech.service';
 import { SpeechPassage, passageLabel, passagePreview } from '../../utils/speech-text';
 
@@ -24,6 +24,8 @@ export class SpeechControlsComponent {
   /** Settings language, used for the reading voice. */
   language = input('es');
   disabled = input(false);
+  /** `text` is plain text, not Markdown. */
+  plain = input(false, { transform: booleanAttribute });
   /** Part to read, from the user's cursor or selection; null reads the whole `text`. */
   passage = input<SpeechPassage | null>(null);
   /** The user wants to read from the beginning again. */
@@ -43,7 +45,7 @@ export class SpeechControlsComponent {
   play() {
     const passage = this.passage();
     this.playing.set(passage);
-    if (passage) this.speech.speakText(this.owner(), passage.text, this.language());
+    if (passage || this.plain()) this.speech.speakText(this.owner(), passage?.text ?? this.text(), this.language());
     else this.speech.speak(this.owner(), this.text(), this.language());
   }
 }

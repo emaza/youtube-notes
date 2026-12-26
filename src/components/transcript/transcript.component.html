@@ -1,8 +1,9 @@
 <div class="h-full flex flex-col">
   @if (transcript(); as t) {
     @if (t.segments.length) {
-      <div class="px-4 py-1.5 min-h-11 border-b border-gray-700/50 bg-gray-900/20 flex items-center shrink-0 text-xs text-gray-400">
-        <span class="truncate">{{ t.language }}</span>
+      <div class="px-3 py-1.5 min-h-11 border-b border-gray-700/50 bg-gray-900/20 flex justify-between items-center gap-2 shrink-0">
+        <app-speech-controls [owner]="this" [text]="allText()" plain [language]="speechLanguage()" [passage]="passage()" (clearStart)="clearStart()" />
+        <span class="ml-auto min-w-0 truncate text-xs text-gray-400" [title]="t.language">{{ t.language }}</span>
       </div>
     }
   }
@@ -16,18 +17,22 @@
         <button (click)="load()" class="text-xs px-3 py-1 rounded bg-gray-700 text-white hover:bg-gray-600 cursor-pointer">Try again</button>
       </div>
     } @else if (transcript(); as t) {
-      @for (segment of t.segments; track $index) {
-        <div class="flex items-baseline gap-3 py-1">
-          <button
-            (click)="seek.emit(segment.start)"
-            [title]="'Go to ' + formatTime(segment.start)"
-            class="shrink-0 px-1.5 py-0.5 rounded text-xs bg-green-500/15 text-green-400 hover:bg-green-500/30 transition-colors tabular-nums font-medium cursor-pointer"
-          >{{ formatTime(segment.start) }}</button>
-          <p class="min-w-0 text-sm text-gray-300 break-words select-text">{{ segment.text }}</p>
-        </div>
-      } @empty {
-        <p class="text-sm text-gray-400 text-center py-8">This video has no transcript.</p>
-      }
+      <!-- A click on the text marks where to start reading; only the times move the video. -->
+      <div #list data-speech-text>
+        @for (segment of t.segments; track $index) {
+          <div class="flex items-baseline gap-3 py-1">
+            <button
+              data-speech-skip
+              (click)="seek.emit(segment.start)"
+              [title]="'Go to ' + formatTime(segment.start)"
+              class="shrink-0 px-1.5 py-0.5 rounded text-xs bg-green-500/15 text-green-400 hover:bg-green-500/30 transition-colors tabular-nums font-medium cursor-pointer"
+            >{{ formatTime(segment.start) }}</button>
+            <p class="min-w-0 text-sm text-gray-300 break-words select-text">{{ segment.text }}</p>
+          </div>
+        } @empty {
+          <p class="text-sm text-gray-400 text-center py-8">This video has no transcript.</p>
+        }
+      </div>
     } @else {
       <div class="text-center py-8">
         <button (click)="load()" class="text-sm px-4 py-1.5 rounded-md bg-gray-700 text-white hover:bg-gray-600 cursor-pointer">Load transcript</button>

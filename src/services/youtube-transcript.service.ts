@@ -11,6 +11,8 @@ export interface TranscriptSegment {
 export interface Transcript {
   /** Name of its language, as given by YouTube (it says if it is auto-generated). */
   language: string;
+  /** e.g. `es` or `es-419`. */
+  languageCode: string;
   /** Empty when the video has no transcript. */
   segments: TranscriptSegment[];
 }
