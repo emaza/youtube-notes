@@ -29,7 +29,7 @@ Protecciones del servidor:
 
 ## Desarrollo local
 
-Requisitos: Node.js 22+ y, para las transcripciones, Python 3.8+.
+Requisitos: Node.js 22.22.3+, 24.15+ o 26+ y, para las transcripciones, Python 3.8+.
 
 ```bash
 npm install
