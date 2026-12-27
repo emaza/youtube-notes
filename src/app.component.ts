@@ -21,15 +21,20 @@ import { SearchResultsComponent } from './components/search-results/search-resul
 import { TabWindowComponent } from './components/tab-window/tab-window.component';
 import { TabPanelDirective } from './directives/tab-panel.directive';
 import { BreadcrumbComponent } from './components/breadcrumb/breadcrumb.component';
-import { FoldersPageComponent } from './components/folders-page/folders-page.component';
-import { FolderPageComponent } from './components/folder-page/folder-page.component';
-import { FolderNameModalComponent } from './components/folder-name-modal/folder-name-modal.component';
+import { GroupsPageComponent } from './components/groups-page/groups-page.component';
+import { GroupPageComponent } from './components/group-page/group-page.component';
+import { GroupIconComponent } from './components/group-icon/group-icon.component';
+import { CollectionTagsComponent } from './components/collection-tags/collection-tags.component';
+import { GroupNameModalComponent } from './components/group-name-modal/group-name-modal.component';
 import { AddVideoModalComponent } from './components/add-video-modal/add-video-modal.component';
 import { MoveVideoModalComponent } from './components/move-video-modal/move-video-modal.component';
 import { DeleteFolderModalComponent } from './components/delete-folder-modal/delete-folder-modal.component';
+import { CollectionsModalComponent } from './components/collections-modal/collections-modal.component';
+import { DeleteCollectionModalComponent } from './components/delete-collection-modal/delete-collection-modal.component';
 import { FolderService } from './services/folder.service';
-import { FolderDialogsService } from './services/folder-dialogs.service';
-import { BrowserUrlService } from './services/browser-url.service';
+import { GroupDialogsService } from './services/group-dialogs.service';
+import { injectGroups } from './services/groups';
+import { BrowserUrlService, GroupsRoute } from './services/browser-url.service';
 import { SpeechService } from './services/speech.service';
 import { TranscriptStoreService } from './services/transcript-store.service';
 import { TabLayoutService } from './services/tab-layout.service';
@@ -60,12 +65,16 @@ import { LANGUAGES } from './utils/languages';
     TabWindowComponent,
     TabPanelDirective,
     BreadcrumbComponent,
-    FoldersPageComponent,
-    FolderPageComponent,
-    FolderNameModalComponent,
+    GroupsPageComponent,
+    GroupPageComponent,
+    GroupIconComponent,
+    CollectionTagsComponent,
+    GroupNameModalComponent,
     AddVideoModalComponent,
     MoveVideoModalComponent,
-    DeleteFolderModalComponent
+    CollectionsModalComponent,
+    DeleteFolderModalComponent,
+    DeleteCollectionModalComponent
   ],
 })
 export class AppComponent {
@@ -77,16 +86,17 @@ export class AppComponent {
   player = inject(PlayerService);
   search = inject(YouTubeSearchService);
   tabLayout = inject(TabLayoutService);
-  folderService = inject(FolderService);
-  dialogs = inject(FolderDialogsService);
+  private folderService = inject(FolderService);
+  dialogs = inject(GroupDialogsService);
+  private groupServices = injectGroups();
   private browserUrl = inject(BrowserUrlService);
   private transcriptStore = inject(TranscriptStoreService);
   private speech = inject(SpeechService);
   private injector = inject(Injector);
 
-  /** The page of folders being shown, if any. */
-  folders = this.browserUrl.folders;
-  isHome = computed(() => !this.workspace.videoId() && !this.search.active() && !this.folders());
+  /** The page of folders or collections being shown, if any. */
+  groups = this.browserUrl.groups;
+  isHome = computed(() => !this.workspace.videoId() && !this.search.active() && !this.groups());
   /** Folder of the open video. */
   videoFolder = computed(() => this.folderService.folderOf(this.workspace.videoId()));
 
@@ -131,10 +141,10 @@ export class AppComponent {
       this.noteToDelete.set(null);
     });
 
-    // The whole page scrolls: opening a video or a folder from down a list must start at the top.
+    // The whole page scrolls: opening a video, a folder or a collection from down a list must start at the top.
     effect(() => {
       this.workspace.videoId();
-      this.folders();
+      this.groups();
       window.scrollTo(0, 0);
     });
   }
@@ -178,11 +188,10 @@ export class AppComponent {
     this.workspace.resetWorkspace();
   }
 
-  /** Without an id, the page with all of them. */
-  openFolder(id: string | null) {
+  openGroup(route: GroupsRoute) {
     this.search.clear(false);
     this.workspace.closeVideo();
-    this.browserUrl.showFolders(id);
+    this.browserUrl.showGroups(route);
   }
 
   onSearch(filters: SearchFilters) {
@@ -239,7 +248,7 @@ export class AppComponent {
         return;
       }
     }
-    const data = this.storageService.getBackupData(transcripts, this.folderService.getBackup());
+    const data = this.storageService.getBackupData(transcripts, this.groupServices.folder.getBackup(), this.groupServices.collection.getBackup());
     const blob = new Blob([data], { type: 'application/json' });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -267,19 +276,23 @@ export class AppComponent {
         const count = this.storageService.restoreBackupData(content);
         this.sessions.refresh();
         
-        let restored = `${count} sessions`;
+        const restored = [`${count} sessions`];
         let warning = '';
-        const folders = this.folderService.restore(this.storageService.getBackupFolders(content), this.sessions.savedIds());
-        if (folders === null) warning += ' The folders could not be saved.';
+        for (const service of [this.groupServices.folder, this.groupServices.collection]) {
+          const groups = service.restore(this.storageService.getBackupGroups(content, service.kind), this.sessions.savedIds());
+          if (groups) restored.push(plural(groups, service.kind));
+          if (groups === null) warning += ` The ${service.kind}s could not be saved.`;
+        }
         try {
           const transcripts = await this.transcriptStore.restore(this.storageService.getBackupTranscripts(content));
-          if (transcripts) restored += `${folders ? ',' : ' and'} ${transcripts} transcripts`;
+          if (transcripts) restored.splice(1, 0, `${transcripts} transcripts`);
         } catch (error) {
           console.error('Error restoring the transcripts', error);
           warning += ' The transcripts could not be saved.';
         }
-        if (folders) restored += ` and ${plural(folders, 'folder')}`;
-        this.importStatusMessage.set(`Successfully restored ${restored}.${warning}`);
+        // British: without a comma before "and".
+        const list = new Intl.ListFormat('en-GB').format(restored);
+        this.importStatusMessage.set(`Successfully restored ${list}.${warning}`);
         
         // Reload current session if active
         const currentUrl = this.workspace.youtubeUrl();

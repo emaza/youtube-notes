@@ -26,7 +26,7 @@ export class MoveVideoModalComponent {
 
   move() {
     const folderId = this.selected();
-    const moved = folderId ? this.folders.move([this.videoId()], folderId) : this.folders.remove([this.videoId()]);
+    const moved = folderId ? this.folders.add([this.videoId()], folderId) : this.folders.remove([this.videoId()]);
     if (moved) this.close.emit();
   }
 }

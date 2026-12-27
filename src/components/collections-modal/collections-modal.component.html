@@ -1,0 +1,43 @@
+<app-modal heading="Collections" (close)="close.emit()">
+  <p class="mb-3 truncate text-gray-400" [title]="title()">{{ title() }}</p>
+
+  @if (collections.groups().length || created().length) {
+    <div role="group" aria-label="Collections" class="mb-4 max-h-72 space-y-1 overflow-y-auto">
+      @for (collection of collections.groups(); track collection.id) {
+        <label class="choice">
+          <input type="checkbox" [checked]="isChecked(collection.id)" (change)="toggle(collection.id)" class="h-4 w-4 shrink-0 accent-purple-500">
+          <span class="truncate" [title]="collection.name">{{ collection.name }}</span>
+        </label>
+      }
+      @for (collection of created(); track collection.name) {
+        <label class="choice">
+          <input type="checkbox" [checked]="collection.checked" (change)="toggleCreated(collection.name)" class="h-4 w-4 shrink-0 accent-purple-500">
+          <span class="truncate" [title]="collection.name">{{ collection.name }}</span>
+          <span class="shrink-0 text-xs text-purple-400">New</span>
+        </label>
+      }
+    </div>
+  }
+
+  <form (submit)="$event.preventDefault(); create()">
+    <label for="new-collection" class="mb-2 block font-medium text-gray-400">New collection</label>
+    <div class="flex gap-2">
+      <input
+        id="new-collection"
+        type="text"
+        autocomplete="off"
+        maxlength="100"
+        [value]="newName()"
+        (input)="onNewName($event)"
+        [attr.aria-invalid]="!!error()"
+        aria-describedby="new-collection-error"
+        class="w-full min-w-0 rounded-lg border border-gray-600 bg-gray-700 px-3 py-2 text-white focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500"
+      >
+      <button type="submit" class="btn-secondary">Create</button>
+    </div>
+    <p id="new-collection-error" role="alert" class="mt-2 min-h-5 text-red-400">{{ error() }}</p>
+  </form>
+
+  <button modalActions type="button" (click)="close.emit()" class="btn-secondary">Cancel</button>
+  <button modalActions type="button" (click)="save()" class="btn-primary">Save</button>
+</app-modal>

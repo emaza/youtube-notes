@@ -1,68 +1,10 @@
-import { test, expect, Page, Route } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
+import {
+  A, B, C, NEW, DESKTOP, MOBILE, FOLDERS, VIDEOS, Setup, breadcrumb, button, card, dialog, expectLevels, exportBackup, group, groupVideos, importBackup, json,
+  menu, savedVideos, setup, stored, storedVideo, video
+} from './groups';
 
 /** Folders of the saved videos: their pages, windows, addresses and backups. */
-
-const A = 'aaaaaaaaaaa';
-const B = 'bbbbbbbbbbb';
-const C = 'ccccccccccc';
-const NEW = 'nnnnnnnnnnn';
-const DESKTOP = { width: 1440, height: 1000 };
-const MOBILE = { width: 390, height: 844 };
-
-const json = (route: Route, body: unknown, status = 200) =>
-  route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-
-const note = (id: string) => ({ id, text: `nota ${id}`, time: null, createdAt: 1 });
-const video = (title: string, notes: number, extra = {}) => ({
-  title, channelTitle: `Channel ${title}`, notes: Array.from({ length: notes }, (_, i) => note(`${title}-${i}`)),
-  messages: [], lastUpdated: 1700000000000, type: 'video', ...extra
-});
-const VIDEOS = { [A]: video('Alpha', 2), [B]: video('Beta', 1), [C]: video('Gamma', 0) };
-const folder = (id: string, name: string) => ({ id, name, createdAt: 1700000000000 });
-/** Alpha and Beta in Work; Gamma in none. */
-const FOLDERS = { folders: [folder('work', 'Work'), folder('home', 'Hobbies')], videoFolder: { [A]: 'work', [B]: 'work' } };
-
-interface Setup {
-  videos?: Record<string, object>;
-  folders?: unknown;
-  metadata?: (route: Route) => unknown;
-}
-
-/** The data is written once, before the app starts. */
-async function setup(page: Page, { videos = VIDEOS, folders = FOLDERS, metadata }: Setup = {}) {
-  await page.route(u => !['localhost', '127.0.0.1'].includes(u.hostname), route => {
-    const url = new URL(route.request().url());
-    if (url.hostname !== 'noembed.com') return route.abort();
-    return metadata ? metadata(route) : json(route, { title: 'New title', author_name: 'New channel', author_url: 'https://example.com' });
-  });
-  await page.route('**/api/**', route => json(route, route.request().url().endsWith('/api/config') ? { serviceWorker: false } : {}));
-  await page.addInitScript(({ videos, folders }) => {
-    if (window !== window.top || sessionStorage.getItem('seeded')) return;
-    sessionStorage.setItem('seeded', '1');
-    localStorage.setItem('yt-notetaker-settings', JSON.stringify({ language: 'es' }));
-    for (const [id, data] of Object.entries(videos)) localStorage.setItem(`yt-notetaker-${id}`, JSON.stringify(data));
-    if (folders) localStorage.setItem('yt-folders', typeof folders === 'string' ? folders : JSON.stringify(folders));
-  }, { videos, folders });
-}
-
-const stored = (page: Page, key = 'yt-folders') => page.evaluate(k => JSON.parse(localStorage.getItem(k) ?? 'null'), key);
-const storedVideo = (page: Page, id: string) => stored(page, `yt-notetaker-${id}`);
-const dialog = (page: Page) => page.getByRole('dialog');
-const button = (page: Page, name: string) => dialog(page).getByRole('button', { name, exact: true });
-const card = (page: Page, name: string) => page.getByRole('tabpanel').getByRole('listitem').filter({ has: page.getByRole('link', { name, exact: true }) });
-const folderVideos = (page: Page) => page.locator('app-folder-videos');
-const breadcrumb = (page: Page) => page.getByRole('navigation', { name: 'Breadcrumb' });
-/** Levels as they are read, without the separators. */
-const expectLevels = (page: Page, levels: string[]) => expect.poll(() => breadcrumb(page).locator('li a, li h1')
-  .evaluateAll(els => els.map(e => e.getAttribute('aria-label') ?? e.textContent!.trim()))).toEqual(levels);
-
-/** Checkboxes of the window to add videos. */
-const savedVideos = (page: Page, name?: RegExp) => dialog(page).getByRole('group', { name: 'Saved videos' }).getByRole('checkbox', { name });
-
-async function menu(page: Page, trigger: string, action: string) {
-  await page.getByRole('button', { name: trigger, exact: true }).click();
-  await page.getByRole('menuitem', { name: action, exact: true }).click();
-}
 
 test.describe('Folders', () => {
   test.use({ viewport: DESKTOP });
@@ -216,14 +158,14 @@ test.describe('Folders', () => {
       await button(page, 'Add').click();
       await expect(dialog(page)).toHaveCount(0);
       await expect(page).toHaveURL('/folders/home');
-      await expect(folderVideos(page)).toContainText('New title');
-      await expect(folderVideos(page)).toContainText('New channel');
-      await expect(folderVideos(page)).toContainText('0 notes');
-      await expect(folderVideos(page).getByText('Shorts')).toHaveCount(type === 'short' ? 1 : 0);
+      await expect(groupVideos(page)).toContainText('New title');
+      await expect(groupVideos(page)).toContainText('New channel');
+      await expect(groupVideos(page)).toContainText('0 notes');
+      await expect(groupVideos(page).getByText('Shorts')).toHaveCount(type === 'short' ? 1 : 0);
       expect(await storedVideo(page, NEW)).toMatchObject({ title: 'New title', channelTitle: 'New channel', channelUrl: 'https://example.com', type, notes: [] });
       expect((await stored(page)).videoFolder[NEW]).toBe('home');
 
-      await folderVideos(page).getByRole('link', { name: 'New title' }).click();
+      await groupVideos(page).getByRole('link', { name: 'New title' }).click();
       await expect(page).toHaveURL(type === 'short' ? `/shorts/${NEW}` : `/watch?v=${NEW}`);
     });
   }
@@ -235,13 +177,13 @@ test.describe('Folders', () => {
     await page.getByRole('button', { name: 'Add video' }).click();
     await page.getByLabel('YouTube video or Shorts link').fill(`https://youtu.be/${NEW}`);
     await button(page, 'Add').click();
-    await expect(folderVideos(page).getByRole('link', { name: 'Untitled Video' })).toBeVisible();
+    await expect(groupVideos(page).getByRole('link', { name: 'Untitled Video' })).toBeVisible();
     works = true;
-    await folderVideos(page).getByRole('link', { name: 'Untitled Video' }).click();
+    await groupVideos(page).getByRole('link', { name: 'Untitled Video' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Late title');
     await page.goBack();
-    await expect(folderVideos(page)).toContainText('Late title');
-    await expect(folderVideos(page)).toContainText('Late channel');
+    await expect(groupVideos(page)).toContainText('Late title');
+    await expect(groupVideos(page)).toContainText('Late channel');
   });
 
   test('cancelling while the title is being looked for adds nothing', async ({ page }) => {
@@ -276,7 +218,7 @@ test.describe('Folders', () => {
     await button(page, 'Add').click();
     await request;
     await page.clock.runFor(11_000);
-    await expect(folderVideos(page)).toContainText('Untitled Video');
+    await expect(groupVideos(page)).toContainText('Untitled Video');
   });
 
   test('adding saved videos: chosen from the list or by link, moving them from another folder with a warning', async ({ page }) => {
@@ -288,7 +230,7 @@ test.describe('Folders', () => {
     await savedVideos(page, /Gamma/).check();
     await expect(dialog(page).getByRole('alert')).toHaveText('');
     await button(page, 'Add').click();
-    await expect(folderVideos(page)).toContainText('Gamma');
+    await expect(groupVideos(page)).toContainText('Gamma');
 
     await page.getByRole('button', { name: 'Add video' }).click();
     // Those already here are not offered.
@@ -299,7 +241,7 @@ test.describe('Folders', () => {
     await page.getByLabel('YouTube video or Shorts link').fill(`https://www.youtube.com/shorts/${A}`);
     await expect(dialog(page).getByRole('alert')).toHaveText('This video is in “Work” and will be moved to “Hobbies”.');
     await button(page, 'Add').click();
-    await expect(folderVideos(page)).toContainText('Alpha');
+    await expect(groupVideos(page)).toContainText('Alpha');
     // Untouched, also its type and date.
     expect(await storedVideo(page, A)).toEqual(VIDEOS[A]);
     expect((await stored(page)).videoFolder).toEqual({ [A]: 'home', [B]: 'work', [C]: 'home' });
@@ -335,7 +277,7 @@ test.describe('Folders', () => {
       await expect(savedVideos(page, /Gamma/)).not.toBeChecked();
       await button(page, 'Add 3 videos').click();
       await expect(dialog(page)).toHaveCount(0);
-      await expect(folderVideos(page).getByRole('listitem')).toHaveCount(3);
+      await expect(groupVideos(page).getByRole('listitem')).toHaveCount(3);
       expect((await stored(page)).videoFolder).toEqual({ [A]: 'home', [B]: 'home', [D]: 'home' });
       expect(await storedVideo(page, A)).toEqual(VIDEOS[A]);
     });
@@ -397,7 +339,7 @@ test.describe('Folders', () => {
       await savedVideos(page, /Alpha/).check();
       await expect(dialog(page).getByRole('alert')).toContainText('The video of the link is already in this folder.');
       await button(page, 'Add').click();
-      await expect(folderVideos(page).getByRole('listitem')).toHaveCount(4);
+      await expect(groupVideos(page).getByRole('listitem')).toHaveCount(4);
     });
 
     test('cancelling adds none, also while the title is being looked for', async ({ page }) => {
@@ -453,7 +395,7 @@ test.describe('Folders', () => {
     await expect(dialog(page).getByRole('radio', { name: 'Work' })).toBeChecked();
     await dialog(page).getByRole('radio', { name: 'Hobbies' }).check();
     await button(page, 'Move').click();
-    await expect(folderVideos(page)).not.toContainText('Alpha');
+    await expect(groupVideos(page)).not.toContainText('Alpha');
     expect((await stored(page)).videoFolder).toEqual({ [A]: 'home', [B]: 'work' });
 
     await menu(page, 'Actions for Beta', 'Remove from folder');
@@ -465,7 +407,7 @@ test.describe('Folders', () => {
     await menu(page, 'Actions for Alpha', 'Delete');
     const confirm = page.locator('app-confirmation-modal[title="Delete Saved Session"]');
     await confirm.getByRole('button', { name: 'Cancel' }).click();
-    await expect(folderVideos(page)).toContainText('Alpha');
+    await expect(groupVideos(page)).toContainText('Alpha');
     await menu(page, 'Actions for Alpha', 'Delete');
     await confirm.getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByText('This folder is empty.')).toBeVisible();
@@ -511,13 +453,13 @@ test.describe('Folders', () => {
   test('writing a note keeps the folder, and its notes are counted on return', async ({ page }) => {
     await setup(page);
     await page.goto('/folders/work');
-    await folderVideos(page).getByRole('link', { name: 'Beta' }).click();
+    await groupVideos(page).getByRole('link', { name: 'Beta' }).click();
     await page.getByLabel('New note').fill('otra nota');
     await page.getByRole('button', { name: 'Save note' }).click();
     expect((await storedVideo(page, B)).notes).toHaveLength(2);
     expect(await stored(page)).toEqual(FOLDERS);
     await breadcrumb(page).getByRole('link', { name: 'Work' }).click();
-    await expect(folderVideos(page).getByRole('listitem').filter({ hasText: 'Beta' })).toContainText('2 notes');
+    await expect(groupVideos(page).getByRole('listitem').filter({ hasText: 'Beta' })).toContainText('2 notes');
   });
 
   test('breadcrumb: levels, links and jumping to another folder', async ({ page }) => {
@@ -555,7 +497,7 @@ test.describe('Folders', () => {
     await page.getByRole('button', { name: 'Folders', exact: true }).click();
     await card(page, 'Work').getByRole('link').click();
     await expect(heading).toHaveText('Work');
-    await folderVideos(page).getByRole('link', { name: 'Alpha' }).click();
+    await groupVideos(page).getByRole('link', { name: 'Alpha' }).click();
     await expect(heading).toHaveText('Alpha');
 
     await page.goBack();
@@ -582,7 +524,7 @@ test.describe('Folders', () => {
     await page.getByPlaceholder('Paste a YouTube link or search videos...').fill('cats');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL('/?q=cats');
-    await expect(page.locator('app-folder-page')).toHaveCount(0);
+    await expect(page.locator('app-group-page')).toHaveCount(0);
     await page.goBack();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Work');
     await expect(page.locator('app-search-results')).toHaveCount(0);
@@ -601,7 +543,6 @@ test.describe('Folders', () => {
     await setup(page);
     await page.goto('/folders');
     await expect(page.getByRole('button', { name: 'Grid' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: 'Table' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Preview' }).click();
     await expect(page.getByRole('region', { name: 'Hobbies' })).toContainText('This folder is empty.');
     await page.getByRole('list', { name: 'Folders' }).getByRole('link', { name: /Work/ }).click();
@@ -616,16 +557,72 @@ test.describe('Folders', () => {
     await page.reload();
     await expect(page.getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
     expect((await stored(page, 'yt-notetaker-settings'))).toEqual({ language: 'es', foldersView: 'preview' });
+  });
 
-    await page.getByRole('tab', { name: 'Collections' }).click();
-    await expect(page.getByText('Collections are not available yet.')).toBeVisible();
+  test('Table: a row for each folder with its actions, and the view is remembered', async ({ page }) => {
+    await setup(page);
+    await page.goto('/folders');
+    await page.getByRole('button', { name: 'Table', exact: true }).click();
+    const table = page.getByRole('table');
+    await expect(table.getByRole('columnheader')).toHaveText(['Name', 'Videos', 'Notes', 'Created', 'Actions']);
+    await expect(table.getByRole('rowheader')).toHaveText(['Hobbies', 'Work']);
+    const row = (name: string) => table.getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) });
+    await expect(row('Work').getByRole('cell').nth(0)).toHaveText('2');
+    await expect(row('Work').getByRole('cell').nth(1)).toHaveText('3');
+    await expect(row('Work').getByRole('cell').nth(2)).toContainText('2023');
+
+    await row('Hobbies').getByRole('button', { name: 'Add video to Hobbies' }).click();
+    await savedVideos(page, /Gamma/).check();
+    await button(page, 'Add').click();
+    await expect(row('Hobbies').getByRole('cell').nth(0)).toHaveText('1');
+    await menu(page, 'Actions for folder Hobbies', 'Rename');
+    await page.getByLabel('Folder name').fill('Fun');
+    await page.keyboard.press('Enter');
+    await expect(table.getByRole('rowheader')).toHaveText(['Fun', 'Work']);
+
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Table', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    // Only by keyboard.
+    await row('Work').getByRole('link').focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL('/folders/work');
+    // The view of the videos is another one.
+    await expect(page.getByRole('button', { name: 'Grid' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(table).toHaveCount(0);
+  });
+
+  test('Table inside a folder, remembered for all of them', async ({ page }) => {
+    await setup(page, { videos: { ...VIDEOS, [B]: video('Beta', 1, { type: 'short' }) } });
+    await page.goto('/folders/work');
     await expect(page.getByRole('button', { name: 'Preview' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Table', exact: true }).click();
+    const table = page.getByRole('table');
+    await expect(table.getByRole('columnheader')).toHaveText(['Video', 'Channel', 'Collections', 'Notes', 'Updated', 'Actions']);
+    const alpha = table.getByRole('row').filter({ hasText: 'Alpha' });
+    await expect(alpha.getByRole('cell').nth(0)).toHaveText('Channel Alpha');
+    await expect(alpha.getByRole('cell').nth(2)).toHaveText('2');
+    await expect(alpha.getByRole('cell').nth(3)).toContainText('2023');
+    await expect(table.getByText('Shorts')).toHaveCount(1);
+
+    await menu(page, 'Actions for Alpha', 'Remove from folder');
+    await expect(table.getByRole('rowheader')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Go to another folder' }).click();
+    await page.getByRole('menuitem', { name: 'Hobbies' }).click();
+    await expect(page.getByText('This folder is empty.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Table', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.goBack();
+    await page.reload();
+    await table.getByRole('link', { name: 'Beta' }).click();
+    await expect(page).toHaveURL(`/shorts/${B}`);
+    expect(await stored(page, 'yt-notetaker-settings')).toEqual({ language: 'es', videosView: 'table' });
+    await page.goto('/folders');
+    await expect(page.getByRole('button', { name: 'Grid' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('damaged data is cleaned, and never breaks the page', async ({ page }) => {
     await setup(page, {
       folders: {
-        folders: [folder('ok', ' Fine '), folder('ok2', 'FINE'), { id: 'x' }, null, folder('../bad', 'Bad'), { id: 'nodate', name: 'No date', createdAt: 'z' }],
+        folders: [group('ok', ' Fine '), group('ok2', 'FINE'), { id: 'x' }, null, group('../bad', 'Bad'), { id: 'nodate', name: 'No date', createdAt: 'z' }],
         videoFolder: { [A]: 'ok2', [B]: 'gone', [C]: 7 }
       }
     });
@@ -691,23 +688,6 @@ test.describe('Folders', () => {
   });
 
   test.describe('backups', () => {
-    const importBackup = async (page: Page, backup: object, message: string) => {
-      await page.getByTitle('Settings').first().click();
-      const chooser = page.waitForEvent('filechooser');
-      await page.getByRole('button', { name: 'Import Backup' }).click();
-      await (await chooser).setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
-      await expect(page.getByText(message, { exact: true })).toBeVisible();
-    };
-
-    const exportBackup = async (page: Page) => {
-      await page.getByTitle('Settings').first().click();
-      const download = page.waitForEvent('download');
-      await page.getByRole('button', { name: 'Export Backup' }).click();
-      const chunks: Buffer[] = [];
-      for await (const chunk of await (await download).createReadStream()) chunks.push(chunk as Buffer);
-      return JSON.parse(Buffer.concat(chunks).toString());
-    };
-
     test('they take the folders, and importing one elsewhere restores them', async ({ page, browser }) => {
       await setup(page);
       await page.goto('/folders');
@@ -744,12 +724,12 @@ test.describe('Folders', () => {
       await importBackup(page, {
         [NEW]: video('Imported', 1),
         $folders: {
-          folders: [folder('work', 'Renamed there'), folder('other-id', 'HOBBIES'), folder('extra', 'Extra')],
+          folders: [group('work', 'Renamed there'), group('other-id', 'HOBBIES'), group('extra', 'Extra')],
           videoFolder: { [NEW]: 'other-id', [A]: 'extra', missing0000: 'extra' }
         }
       }, 'Successfully restored 1 sessions and 3 folders.');
       expect(await stored(page)).toEqual({
-        folders: [...FOLDERS.folders, folder('extra', 'Extra')],
+        folders: [...FOLDERS.folders, group('extra', 'Extra')],
         videoFolder: { [A]: 'extra', [B]: 'work', [NEW]: 'home' }
       });
       await expect(card(page, 'Extra')).toContainText('1 video · 2 notes');
@@ -781,14 +761,14 @@ test.describe('Folders on mobile', () => {
     await expect(page.getByRole('region', { name: 'Hobbies' })).toBeHidden();
     await page.getByRole('list', { name: 'Folders' }).getByRole('link', { name: /Work/ }).tap();
     await expect(page).toHaveURL('/folders/work');
-    await expect(folderVideos(page).getByRole('listitem')).toHaveCount(2);
+    await expect(groupVideos(page).getByRole('listitem')).toHaveCount(2);
   });
 
   test('the breadcrumb shortens Folders, and nothing overflows', async ({ page }) => {
     const long = 'A very long name that does not fit in the width of a phone';
     await setup(page, {
       videos: { ...VIDEOS, [A]: video(long, 1) },
-      folders: { ...FOLDERS, folders: [folder('work', long), FOLDERS.folders[1]] }
+      folders: { ...FOLDERS, folders: [group('work', long), FOLDERS.folders[1]] }
     });
     for (const path of ['/', '/folders', '/folders/work', `/watch?v=${A}`]) {
       await page.goto(path);
@@ -802,6 +782,23 @@ test.describe('Folders on mobile', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Folders');
   });
 
+  test('the tables fit, without the secondary columns', async ({ page }) => {
+    const long = 'A very long name that does not fit in the width of a phone';
+    await setup(page, {
+      videos: { ...VIDEOS, [A]: video(long, 1), [B]: video('B'.repeat(80), 1) },
+      folders: { ...FOLDERS, folders: [group('work', long), FOLDERS.folders[1]] },
+      settings: { foldersView: 'table', videosView: 'table' }
+    });
+    for (const [path, columns] of [['/folders', ['Name', 'Videos', 'Actions']], ['/folders/work', ['Video', 'Notes', 'Actions']]] as const) {
+      await page.goto(path);
+      await expect(page.getByRole('columnheader')).toHaveText([...columns]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBe(MOBILE.width);
+      expect(await page.locator('.table-box').evaluate(e => e.scrollWidth <= e.clientWidth), path).toBe(true);
+    }
+    await page.getByRole('button', { name: `Actions for ${long}` }).tap();
+    await expect(page.getByRole('menuitem', { name: 'Collections…' })).toBeInViewport();
+  });
+
   test('several videos are added by touching their rows', async ({ page }) => {
     await setup(page);
     await page.goto('/folders/home');
@@ -810,7 +807,7 @@ test.describe('Folders on mobile', () => {
     await dialog(page).getByText('Channel Gamma').tap();
     await expect(button(page, 'Add 2 videos')).toBeInViewport();
     await button(page, 'Add 2 videos').tap();
-    await expect(folderVideos(page).getByRole('listitem')).toHaveCount(2);
+    await expect(groupVideos(page).getByRole('listitem')).toHaveCount(2);
   });
 
   test('the actions are there without a mouse', async ({ page }) => {
@@ -827,6 +824,6 @@ test.describe('Folders on mobile', () => {
     await page.goto('/folders/work');
     await page.getByRole('button', { name: 'Actions for Gamma' }).tap();
     await page.getByRole('menuitem', { name: 'Remove from folder' }).tap();
-    await expect(folderVideos(page).getByRole('listitem')).toHaveCount(2);
+    await expect(groupVideos(page).getByRole('listitem')).toHaveCount(2);
   });
 });

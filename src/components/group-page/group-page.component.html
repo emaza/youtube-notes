@@ -1,0 +1,31 @@
+@if (group(); as group) {
+  <div class="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+    <div class="min-w-0 max-w-full">
+      <app-breadcrumb [kind]="kind()" [group]="group" (home)="home.emit()" (openGroup)="openGroup.emit($event)"></app-breadcrumb>
+      <p class="mt-1 text-sm text-gray-400">{{ plural(videoCount(), 'video') }}</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <app-view-switch [views]="views" [view]="view()" (viewChange)="setView($event)"></app-view-switch>
+      <button type="button" (click)="dialogs.open({ kind: 'addVideo', of: kind(), group })" class="btn-primary">+ Add video</button>
+    </div>
+  </div>
+
+  <app-group-videos
+    [kind]="kind()"
+    [group]="group"
+    [view]="view()"
+    (openGroup)="openGroup.emit($event)"
+    (selectVideo)="selectVideo.emit($event)"
+    (deleteVideo)="deleteVideo.emit($event)"
+  ></app-group-videos>
+} @else {
+  <app-breadcrumb [kind]="kind()" [title]="(kind() | titlecase) + ' not found'" (home)="home.emit()" (openGroup)="openGroup.emit($event)"></app-breadcrumb>
+  <div class="py-16 text-center">
+    <p class="text-gray-300">This {{ kind() }} does not exist. It may have been deleted.</p>
+    <a
+      [appLink]="groupsPath(kind())"
+      (follow)="openGroup.emit({ kind: kind(), id: null })"
+      class="mt-3 inline-block text-purple-400 hover:text-purple-300 hover:underline"
+    >Go to {{ kind() | titlecase }}s</a>
+  </div>
+}

@@ -8,28 +8,29 @@
       </a>
     </li>
 
-    @if (inFolders()) {
-      @if (folder() || title()) {
+    @if (kind(); as kind) {
+      @let name = (kind | titlecase) + 's';
+      @if (group() || title()) {
         <li class="flex shrink-0 items-center gap-2 sm:gap-3">
           <ng-container [ngTemplateOutlet]="separator"></ng-container>
-          <a [appLink]="foldersPath()" (follow)="openFolder.emit(null)" title="Folders" aria-label="Folders" class="text-gray-400 transition-colors hover:text-white">
-            <span class="sm:hidden">…</span><span class="hidden sm:inline">Folders</span>
+          <a [appLink]="groupsPath(kind)" (follow)="openGroup.emit({ kind, id: null })" [title]="name" [attr.aria-label]="name" class="text-gray-400 transition-colors hover:text-white">
+            <span class="sm:hidden">…</span><span class="hidden sm:inline">{{ name }}</span>
           </a>
         </li>
       } @else {
-        <ng-container [ngTemplateOutlet]="current" [ngTemplateOutletContext]="{ $implicit: 'Folders' }"></ng-container>
+        <ng-container [ngTemplateOutlet]="current" [ngTemplateOutletContext]="{ $implicit: name }"></ng-container>
       }
     }
 
-    @if (folder(); as folder) {
+    @if (group(); as group) {
       @if (title()) {
         <li class="flex min-w-0 max-w-[40%] shrink-0 items-center gap-2 sm:gap-3">
           <ng-container [ngTemplateOutlet]="separator"></ng-container>
-          <a [appLink]="foldersPath(folder.id)" (follow)="openFolder.emit(folder.id)" [title]="folder.name" class="min-w-0 truncate text-gray-400 transition-colors hover:text-white">{{ folder.name }}</a>
+          <a [appLink]="groupsPath(kind()!, group.id)" (follow)="openGroup.emit({ kind: kind()!, id: group.id })" [title]="group.name" class="min-w-0 truncate text-gray-400 transition-colors hover:text-white">{{ group.name }}</a>
           <ng-container [ngTemplateOutlet]="switcher"></ng-container>
         </li>
       } @else {
-        <ng-container [ngTemplateOutlet]="current" [ngTemplateOutletContext]="{ $implicit: folder.name, switcher }"></ng-container>
+        <ng-container [ngTemplateOutlet]="current" [ngTemplateOutletContext]="{ $implicit: group.name, switcher }"></ng-container>
       }
     }
 
@@ -52,12 +53,12 @@
 </ng-template>
 
 <ng-template #switcher>
-  @if (otherFolders().length) {
+  @if (others().length) {
     <button
       type="button"
       [cdkMenuTriggerFor]="menu"
-      title="Go to another folder"
-      aria-label="Go to another folder"
+      [title]="'Go to another ' + kind()"
+      [attr.aria-label]="'Go to another ' + kind()"
       class="-ml-1 shrink-0 rounded-full p-1 text-gray-400 transition-colors hover:bg-gray-800 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
     >
       <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
@@ -69,8 +70,8 @@
 
 <ng-template #menu>
   <div cdkMenu class="menu-panel">
-    @for (other of otherFolders(); track other.id) {
-      <button cdkMenuItem class="menu-item" (cdkMenuItemTriggered)="openFolder.emit(other.id)">{{ other.name }}</button>
+    @for (other of others(); track other.id) {
+      <button cdkMenuItem class="menu-item" (cdkMenuItemTriggered)="openGroup.emit({ kind: kind()!, id: other.id })">{{ other.name }}</button>
     }
   </div>
 </ng-template>
