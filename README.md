@@ -6,6 +6,22 @@ conversaciones se guardan en el navegador (localStorage) y se pueden exportar/im
 Cada nota guarda el segundo del vídeo en el que empezaste a escribirla; al pulsar esa marca,
 el vídeo salta a ese momento.
 
+Los vídeos guardados se pueden organizar en carpetas (botón *Folders* de la página principal, o
+`/folders`): cada vídeo está en una como máximo, y los que no están en ninguna se encuentran con el
+filtro *No folder*. Al borrar una carpeta, sus vídeos se conservan salvo que marques lo contrario.
+Las carpetas se guardan en `localStorage` (clave `yt-folders`) y van siempre en los backups; al
+importar uno se añaden a las que ya hay, uniendo las que coinciden en identificador o nombre.
+
+Las colecciones (`/collections`, en la pestaña junto a *Folders*) son etiquetas: un vídeo puede estar
+en varias, sea cual sea su carpeta. Se cambian con *Collections…* en cada vídeo de la página principal,
+de las carpetas y de las colecciones, y en el vídeo abierto; borrar una colección nunca borra sus
+vídeos. Se guardan aparte (clave `yt-collections`) y también van en los backups; al importar uno, las
+etiquetas de cada vídeo se suman a las que ya tiene.
+
+Las carpetas y colecciones se ven como tarjetas (*Grid*), tabla (*Table*) o lista con sus vídeos al
+lado (*Preview*), y los vídeos de cada una como tarjetas o tabla. Se recuerda la última vista elegida
+en cada caso.
+
 ## Arquitectura
 
 ```
@@ -29,7 +45,7 @@ Protecciones del servidor:
 
 ## Desarrollo local
 
-Requisitos: Node.js 22+ y, para las transcripciones, Python 3.8+.
+Requisitos: Node.js 22.22.3+, 24.15+ o 26+ y, para las transcripciones, Python 3.8+.
 
 ```bash
 npm install
@@ -82,7 +98,7 @@ la que hagas clic o solo el texto seleccionado.
 
 Se guarda en el navegador (IndexedDB) y aparece al volver a abrir el vídeo sin pedirla de nuevo;
 *Update* la vuelve a pedir. *Settings* muestra cuánto ocupan y permite borrarlas. Van en los
-backups solo si marcas la casilla de *Settings*, y se borran al borrar el vídeo de *My videos*.
+backups solo si marcas la casilla de *Settings*, y se borran al borrar el vídeo.
 
 Sale en el idioma elegido en *Settings* si el vídeo la tiene, y si no, en el idioma hablado.
 

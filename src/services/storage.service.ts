@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { ChatMessage } from './gemini.service';
 import { Note, NoteDraft, NoteEdit, NotesOrder, normalizeDraft, normalizeEdit, normalizeNotes } from '../utils/notes';
 import { TabLayout } from '../utils/tab-layout';
+import { GroupKind } from './group.service';
 
 export type VideoType = 'video' | 'short';
 
@@ -26,7 +27,11 @@ export interface SavedVideoSummary {
   channelTitle?: string;
   lastUpdated: number;
   type: VideoType;
+  noteCount: number;
 }
+
+/** How a list of folders, collections or videos is shown; only the first two have a preview. */
+export type GroupsView = 'grid' | 'table' | 'preview';
 
 export interface AppSettings {
   language?: string;
@@ -38,11 +43,17 @@ export interface AppSettings {
   tabLayout?: TabLayout;
   /** Include the saved transcripts in the exported backups. */
   backupTranscripts?: boolean;
+  /** How the pages with all the folders or collections show them; unset means the grid. */
+  foldersView?: GroupsView;
+  /** How the page of a folder or collection shows its videos; unset means the grid. */
+  videosView?: GroupsView;
 }
 
-// Entry of a backup with the transcripts by video id; the rest are videos. It can't be a video id,
-// and versions that don't know it ignore it.
+// Entries of a backup with the transcripts by video id, the folders and the collections; the rest
+// are videos. They can't be a video id, and versions that don't know them ignore them.
 const BACKUP_TRANSCRIPTS_KEY = '$transcripts';
+const BACKUP_GROUP_KEYS: Record<GroupKind, string> = { folder: '$folders', collection: '$collections' };
+const BACKUP_KEYS = [BACKUP_TRANSCRIPTS_KEY, ...Object.values(BACKUP_GROUP_KEYS)];
 
 @Injectable({
   providedIn: 'root'
@@ -127,7 +138,8 @@ export class StorageService {
                   title: data.title || 'Untitled Video',
                   channelTitle: data.channelTitle,
                   lastUpdated: data.lastUpdated || 0,
-                  type: data.type || 'video'
+                  type: data.type || 'video',
+                  noteCount: normalizeNotes(data.notes).length
                 });
               }
             } catch (parseError) {
@@ -150,9 +162,9 @@ export class StorageService {
 
   /**
    * Returns a JSON string containing all app-specific data from localStorage, and the given
-   * transcripts (they are kept elsewhere, see TranscriptStoreService).
+   * transcripts, folders and collections (kept elsewhere, see TranscriptStoreService and GroupService).
    */
-  getBackupData(transcripts?: object): string {
+  getBackupData(transcripts: object | undefined, folders: object | undefined, collections: object | undefined): string {
     const backup: Record<string, object> = {};
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -169,6 +181,8 @@ export class StorageService {
     } catch (e) {
       console.error('Error creating backup', e);
     }
+    if (folders) backup[BACKUP_GROUP_KEYS.folder] = folders;
+    if (collections) backup[BACKUP_GROUP_KEYS.collection] = collections;
     if (!transcripts) return JSON.stringify(backup, null, 2);
     // Not indented: with thousands of short lines it would take much more.
     return JSON.stringify({ ...backup, [BACKUP_TRANSCRIPTS_KEY]: transcripts });
@@ -177,6 +191,11 @@ export class StorageService {
   /** Transcripts in a backup, not checked; undefined if it has none. */
   getBackupTranscripts(jsonStr: string): unknown {
     return JSON.parse(jsonStr)?.[BACKUP_TRANSCRIPTS_KEY];
+  }
+
+  /** Folders or collections in a backup, not checked; undefined if it has none. */
+  getBackupGroups(jsonStr: string, kind: GroupKind): unknown {
+    return JSON.parse(jsonStr)?.[BACKUP_GROUP_KEYS[kind]];
   }
 
   /**
@@ -193,6 +212,7 @@ export class StorageService {
       }
 
       Object.keys(backup).forEach(videoId => {
+        if (BACKUP_KEYS.includes(videoId)) return;
         const data = backup[videoId];
         // The only app key under the prefix that is not a video session.
         if (this.getKey(videoId) === this.SETTINGS_KEY) return;

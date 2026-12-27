@@ -1,0 +1,11 @@
+<div role="group" aria-label="View" class="flex overflow-hidden rounded-lg border border-gray-700">
+  @for (item of views(); track item) {
+    <button
+      type="button"
+      [attr.aria-pressed]="view() === item"
+      (click)="viewChange.emit(item)"
+      class="px-2 py-1 text-sm sm:px-3 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-400"
+      [class]="view() === item ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'"
+    >{{ labels[item] }}</button>
+  }
+</div>

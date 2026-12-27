@@ -312,7 +312,7 @@ test.describe('Timestamped notes', () => {
     await page.reload();
     await check();
 
-    await page.getByRole('button', { name: 'My videos' }).click();
+    await page.getByRole('link', { name: 'Home', exact: true }).click();
     await page.locator('app-session-list').getByText('Saved').first().waitFor();
     await page.evaluate(id => { history.pushState({}, '', `/watch?v=${id}`); dispatchEvent(new PopStateEvent('popstate')); }, VIDEO_B);
     await expect(cards(page)).toHaveText(/otro/);

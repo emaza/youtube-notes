@@ -1,0 +1,25 @@
+@if (shown().length) {
+  <ul aria-label="Collections" class="flex flex-wrap gap-1">
+    @for (tag of shown(); track tag.id) {
+      <li class="flex min-w-0 max-w-full">
+        <a
+          [appLink]="groupsPath('collection', tag.id)"
+          (follow)="openGroup.emit({ kind: 'collection', id: tag.id })"
+          [title]="'Open collection ' + tag.name"
+          class="tag max-w-40"
+        >{{ tag.name }}</a>
+      </li>
+    }
+    @if (rest().length) {
+      <li class="flex">
+        <button
+          type="button"
+          (click)="dialogs.open({ kind: 'collections', videoId: videoId() })"
+          [title]="rest().join(', ')"
+          [attr.aria-label]="rest().length + ' more in Collections…'"
+          class="tag"
+        >+{{ rest().length }}</button>
+      </li>
+    }
+  </ul>
+}

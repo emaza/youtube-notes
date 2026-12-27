@@ -99,6 +99,57 @@
   @apply bg-gray-700 border border-gray-600 rounded-lg px-3 py-1.5 text-sm text-gray-100 placeholder-gray-500 focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 transition-colors disabled:opacity-50;
 }
 
+/* Menus of the folders, the collections and their videos (CDK menu). */
+.menu-panel {
+  @apply flex flex-col min-w-44 max-w-[min(20rem,calc(100vw-2rem))] max-h-80 overflow-y-auto rounded-lg border border-gray-600 bg-gray-800 py-1 shadow-2xl;
+}
+.menu-item {
+  @apply w-full shrink-0 truncate px-4 py-2 text-left text-sm text-gray-200 hover:bg-gray-700 focus:bg-gray-700 focus:outline-none;
+}
+
+/* Buttons, options and labels of the pages and windows of folders and collections. */
+.btn-primary,
+.btn-secondary,
+.btn-danger {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-lg border px-4 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 disabled:cursor-not-allowed disabled:opacity-50;
+}
+.btn-primary {
+  @apply border-transparent bg-purple-600 text-white hover:bg-purple-500;
+}
+.btn-secondary {
+  @apply border-gray-600 bg-transparent text-gray-300 hover:bg-gray-700 hover:text-white;
+}
+.btn-danger {
+  @apply border-transparent bg-red-600 text-white hover:bg-red-700;
+}
+.choice {
+  @apply flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-gray-200 hover:bg-gray-700/50 has-checked:bg-gray-700;
+}
+
+.tag {
+  @apply truncate rounded-full border border-purple-500/40 bg-purple-900/40 px-2 py-0.5 text-xs text-purple-200 transition-colors hover:border-purple-400 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400;
+}
+
+/* Tables of folders, collections and their videos. Fixed, so a long name can't widen the page. */
+.table-box {
+  @apply relative overflow-hidden rounded-lg border border-gray-700 bg-gray-800;
+}
+.data-table {
+  @apply w-full table-fixed text-left text-sm text-gray-400;
+}
+.data-table :is(th, td) {
+  @apply px-3 py-2.5 align-middle font-normal;
+}
+.data-table thead th {
+  @apply bg-gray-900/50 text-xs font-medium text-gray-400;
+}
+.data-table tbody tr {
+  @apply border-t border-gray-700 transition-colors hover:bg-gray-700/40;
+}
+.row-link {
+  @apply rounded font-bold text-gray-100 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400;
+}
+
 /* Where reading aloud will start, in texts that show no caret (see SpeechService) */
 ::highlight(speech-start) {
   background-color: rgb(34 197 94 / 0.35);

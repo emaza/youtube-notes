@@ -1,0 +1,18 @@
+<button
+  type="button"
+  [cdkMenuTriggerFor]="menu"
+  class="rounded-full p-1.5 text-gray-400 transition-colors hover:bg-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+  [title]="(kind() | titlecase) + ' actions'"
+  [attr.aria-label]="'Actions for ' + kind() + ' ' + group().name"
+>
+  <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+    <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
+  </svg>
+</button>
+
+<ng-template #menu>
+  <div cdkMenu class="menu-panel">
+    <button cdkMenuItem class="menu-item" (cdkMenuItemTriggered)="dialogs.open({ kind: 'rename', of: kind(), group: group() })">Rename</button>
+    <button cdkMenuItem class="menu-item text-red-400!" (cdkMenuItemTriggered)="dialogs.open({ kind: 'delete', of: kind(), group: group() })">Delete</button>
+  </div>
+</ng-template>
