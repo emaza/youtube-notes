@@ -1,0 +1,115 @@
+# Checks every change and, if everything passes, publishes it on Cloudflare: main to production and dev to development.
+# Before publishing main, it bumps the package.json version (feat -> minor, anything else -> patch), tags it and merges
+# main back into dev, so both branches show the same version.
+name: Check and deploy
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test:server
+      - run: npm run build
+      - run: npx wrangler deploy --dry-run --env dev
+
+  browser-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # They use the Google Chrome that comes with the runner.
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/4
+
+  # In this workflow and not in another one: pushes made by GitHub Actions don't trigger workflows, so the previous
+  # version would be published.
+  bump-version:
+    needs: [check, browser-tests]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: bump-version
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.bump.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          # Nothing is installed, so there is nothing to cache.
+          package-manager-cache: false
+      - name: Bump version on main
+        id: bump
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          # main receives merges from dev, so look at every commit since the last version.
+          last_tag=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          subjects=$(git log --no-merges --format=%s "${last_tag:+$last_tag..}HEAD")
+          echo "$subjects"
+          if grep -qE '^feat(\(.+\))?!?: ' <<< "$subjects"; then type=minor; else type=patch; fi
+          npm version "$type" -m "chore(release): bump version to %s [skip ci]"
+          git push origin HEAD:main --follow-tags
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Sync dev with main
+        # If dev has changed and can't be merged, production is published anyway.
+        continue-on-error: true
+        run: |
+          git switch dev
+          git merge --no-edit -m "chore: sync dev with main [skip ci]" main
+          git push origin dev
+
+  deploy:
+    needs: [check, browser-tests, bump-version]
+    # bump-version is skipped on dev. Everything is skipped until Cloudflare is configured in the repository.
+    if: >-
+      !cancelled() && needs.check.result == 'success' && needs.browser-tests.result == 'success' &&
+      needs.bump-version.result != 'failure' &&
+      contains(fromJSON('["refs/heads/main", "refs/heads/dev"]'), github.ref) &&
+      vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: deploy-${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # With the version already bumped; empty is the commit that triggered the workflow.
+          ref: ${{ needs.bump-version.outputs.commit }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx wrangler deploy --env "$DEPLOY_ENV"
+        env:
+          # Empty is production.
+          DEPLOY_ENV: ${{ github.ref_name == 'dev' && 'dev' || '' }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
