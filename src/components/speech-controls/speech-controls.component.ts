@@ -28,6 +28,8 @@ export class SpeechControlsComponent {
   plain = input(false, { transform: booleanAttribute });
   /** Part to read, from the user's cursor or selection; null reads the whole `text`. */
   passage = input<SpeechPassage | null>(null);
+  /** Reads it in another way (e.g. along with the video) instead of just reading the text. */
+  reader = input<(() => void) | null>(null);
   /** The user wants to read from the beginning again. */
   clearStart = output<void>();
 
@@ -45,7 +47,9 @@ export class SpeechControlsComponent {
   play() {
     const passage = this.passage();
     this.playing.set(passage);
-    if (passage || this.plain()) this.speech.speakText(this.owner(), passage?.text ?? this.text(), this.language());
+    const reader = this.reader();
+    if (reader) reader();
+    else if (passage || this.plain()) this.speech.speakText(this.owner(), passage?.text ?? this.text(), this.language());
     else this.speech.speak(this.owner(), this.text(), this.language());
   }
 }

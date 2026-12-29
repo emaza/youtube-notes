@@ -71,6 +71,33 @@ export function markdownSlice(markdown: string, start: number, end?: number): Sp
  * was rendered again), there is nothing to read or it's the whole text.
  */
 export function rangeText(container: HTMLElement, range: Range): SpeechPassage | null {
+  const slice = readingRange(container, range);
+  if (!slice) return null;
+  const el = document.createElement('div');
+  el.append(slice.cloneContents());
+  return toPassage(elementToText(el), range.collapsed, () => elementToText(container.cloneNode(true) as HTMLElement));
+}
+
+/** Text of each block that is inside the range read from `range` (see `rangeText`), and where it starts in the block. */
+export function rangeBlocks(container: HTMLElement, range: Range, blocks: HTMLElement[]): { index: number; offset: number; text: string }[] {
+  const slice = readingRange(container, range);
+  if (!slice) return [];
+  return blocks.flatMap((block, index) => {
+    const part = document.createRange();
+    part.selectNodeContents(block);
+    // Out of the range: it ends before the block starts, or starts after the block ends.
+    if (slice.compareBoundaryPoints(Range.START_TO_END, part) <= 0 || slice.compareBoundaryPoints(Range.END_TO_START, part) >= 0) return [];
+    const length = part.toString().length;
+    if (slice.compareBoundaryPoints(Range.START_TO_START, part) > 0) part.setStart(slice.startContainer, slice.startOffset);
+    const offset = length - part.toString().length;
+    if (slice.compareBoundaryPoints(Range.END_TO_END, part) < 0) part.setEnd(slice.endContainer, slice.endOffset);
+    const text = normalize(part.toString());
+    return text ? [{ index, offset, text }] : [];
+  });
+}
+
+/** What is read for a selection or, when collapsed, from the caret's word to the end of `container`. */
+function readingRange(container: HTMLElement, range: Range): Range | null {
   if (!container.isConnected || !container.contains(range.startContainer)) return null;
   const slice = range.cloneRange();
   if (slice.collapsed || !container.contains(slice.endContainer)) {
@@ -80,10 +107,7 @@ export function rangeText(container: HTMLElement, range: Range): SpeechPassage |
   if (range.collapsed && slice.startContainer instanceof Text) {
     slice.setStart(slice.startContainer, wordBounds(slice.startContainer.data, slice.startOffset)[0]);
   }
-
-  const el = document.createElement('div');
-  el.append(slice.cloneContents());
-  return toPassage(elementToText(el), range.collapsed, () => elementToText(container.cloneNode(true) as HTMLElement));
+  return slice;
 }
 
 /**

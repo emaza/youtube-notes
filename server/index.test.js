@@ -64,7 +64,7 @@ test('transcripción: la del idioma preferido, si no la del hablado, y las escri
 
 test('transcripción: descifra las entidades y quita las etiquetas y las líneas vacías', () => {
   const xml = '<transcript><text start="1.9" dur="2">We&amp;#39;re\n &lt;i&gt;here&lt;/i&gt;</text><text start="3" dur="1"> </text></transcript>';
-  assert.deepEqual(parseSegments(xml), [{ start: 1, text: "We're here" }]);
+  assert.deepEqual(parseSegments(xml), [{ start: 1.9, text: "We're here" }]);
 });
 
 test('transcripción: distingue el bloqueo de YouTube, el vídeo que no existe y el que no tiene', async () => {

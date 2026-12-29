@@ -3,7 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 
 export interface TranscriptSegment {
-  /** Second of the video where it starts. */
+  /** Second of the video where it starts, with decimals (whole in the ones saved by older versions). */
   start: number;
   text: string;
 }

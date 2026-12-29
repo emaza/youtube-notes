@@ -2,9 +2,14 @@ import { Component, ChangeDetectionStrategy, input, output, signal, computed, ef
 import { YouTubeTranscriptService, Transcript } from '../../services/youtube-transcript.service';
 import { TranscriptStoreService } from '../../services/transcript-store.service';
 import { SpeechService, baseLang } from '../../services/speech.service';
+import { StorageService } from '../../services/storage.service';
+import { VideoReadingService } from '../../services/video-reading.service';
 import { formatTime } from '../../utils/notes';
-import { rangeText } from '../../utils/speech-text';
+import { rangeBlocks, rangeText } from '../../utils/speech-text';
 import { SpeechControlsComponent } from '../speech-controls/speech-controls.component';
+
+// After the user scrolls the text, it doesn't follow the reading for this long.
+const SCROLL_REST_MS = 5000;
 
 @Component({
   selector: 'app-transcript',
@@ -17,6 +22,9 @@ export class TranscriptComponent {
   private transcripts = inject(YouTubeTranscriptService);
   private store = inject(TranscriptStoreService);
   private speech = inject(SpeechService);
+  private storage = inject(StorageService);
+  private reading = inject(VideoReadingService);
+  private scroller = viewChild<ElementRef<HTMLElement>>('scroller');
   private list = viewChild<ElementRef<HTMLElement>>('list');
 
   videoId = input.required<string>();
@@ -31,6 +39,14 @@ export class TranscriptComponent {
   checking = signal(false);
   loading = signal(false);
   error = signal<string | null>(null);
+
+  readonly canRead = this.speech.supported;
+  /** Play starts the video and the reading together. */
+  sync = signal(this.storage.getAppSettings()?.syncTranscript ?? false);
+  readWithVideo = () => this.startWithVideo();
+  /** Line being read along with the video. */
+  currentLine = computed(() => this.speech.speaking() === this ? this.reading.line() : null);
+  private scrolledAt = -Infinity;
 
   formatTime = formatTime;
 
@@ -58,10 +74,48 @@ export class TranscriptComponent {
       this.store.restored();
       untracked(() => this.showSaved(videoId));
     });
+    effect(() => {
+      const line = this.currentLine();
+      if (line !== null) untracked(() => this.reveal(line));
+    });
     inject(DestroyRef).onDestroy(() => {
       this.requestId++;
       this.stopReading();
     });
+  }
+
+  toggleSync() {
+    // The one in course can't change its way of reading.
+    this.stopReading();
+    this.sync.update(sync => !sync);
+    this.storage.saveAppSettings({ syncTranscript: this.sync() });
+  }
+
+  onUserScroll() {
+    this.scrolledAt = performance.now();
+  }
+
+  private startWithVideo() {
+    const segments = this.transcript()?.segments ?? [];
+    const list = this.list()?.nativeElement;
+    const passage = this.passage();
+    const range = this.speech.startPoint()?.range;
+    const blocks = list && passage && range
+      ? rangeBlocks(list, range, [...list.querySelectorAll<HTMLElement>('[data-line]')])
+      : null;
+    this.scrolledAt = -Infinity;
+    this.reading.start(this, segments, this.speechLanguage(), blocks && { blocks, toEnd: passage!.toEnd });
+  }
+
+  /** Scrolls only the text, and only when the line is near its edges or out of view. */
+  private reveal(line: number) {
+    const scroller = this.scroller()?.nativeElement;
+    const row = this.list()?.nativeElement.children[line];
+    if (!scroller || !row || performance.now() - this.scrolledAt < SCROLL_REST_MS) return;
+    const box = scroller.getBoundingClientRect();
+    const { top, bottom } = row.getBoundingClientRect();
+    if (top >= box.top + box.height * 0.1 && bottom <= box.top + box.height * 0.8) return;
+    scroller.scrollBy({ top: top - box.top - box.height * 0.3, behavior: 'smooth' });
   }
 
   /** Read from the beginning again. */
