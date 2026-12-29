@@ -40,6 +40,8 @@ export interface AppSettings {
   /** `SpeechSynthesisVoice.voiceURI` chosen for reading aloud; unset means automatic. */
   voiceURI?: string;
   notesOrder?: NotesOrder;
+  /** Read the transcript aloud along with the video. */
+  syncTranscript?: boolean;
   tabLayout?: TabLayout;
   /** Include the saved transcripts in the exported backups. */
   backupTranscripts?: boolean;

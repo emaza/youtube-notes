@@ -13,7 +13,7 @@ const SPEECH_LANGS: Record<string, string> = {
 };
 
 // Chrome stops long utterances (~15 s with remote voices), so text is read in chunks.
-const MAX_CHUNK_CHARS = 200;
+export const MAX_CHUNK_CHARS = 200;
 
 // CSS highlight painting the clicked word in read-only texts, which show no caret.
 const START_HIGHLIGHT = 'speech-start';
@@ -40,6 +40,24 @@ export interface SpeechStartPoint {
   range: Range;
 }
 
+/** Takes over the buttons of a reading made of phrases (see `SpeechService.open`). */
+export interface PhraseControl {
+  pause(): void;
+  resume(): void;
+  /** It was stopped, or another reading has started. */
+  stopped(): void;
+}
+
+/** Reads phrases on demand, one at a time. */
+export interface PhraseReader {
+  /** `ended` is not called if the phrase is cancelled. */
+  speak(text: string, rate: number, ended: () => void): void;
+  cancel(): void;
+  setPaused(paused: boolean): void;
+  /** Ends the reading, as nothing is left. */
+  close(): void;
+}
+
 /** Reads text aloud with the browser's SpeechSynthesis, one owner at a time. */
 @Injectable({
   providedIn: 'root'
@@ -50,6 +68,7 @@ export class SpeechService {
   private previewOwner = {};
   /** Bumped on every stop/new reading, so late events of a cancelled utterance are ignored. */
   private session = 0;
+  private control: PhraseControl | null = null;
   readonly supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
   /** What is being read right now (e.g. a chat message), or null. */
   readonly speaking = signal<object | null>(null);
@@ -106,6 +125,59 @@ export class SpeechService {
     });
   }
 
+  /**
+   * Starts a reading whose phrases are given one by one, controlled by `control`. Null when it
+   * can't be read or it was stopped while the voices were loading.
+   */
+  async open(owner: object, language: string, control: PhraseControl): Promise<PhraseReader | null> {
+    if (!this.supported) return null;
+    this.stop();
+    const session = this.session;
+    this.speaking.set(owner);
+    this.control = control;
+
+    const lang = SPEECH_LANGS[language] ?? language;
+    const voice = await this.findVoice(lang);
+    const isOpen = () => this.session === session;
+    if (!isOpen()) return null;
+
+    // Kept while it is read: Chrome may discard it, and its events, otherwise.
+    let current: SpeechSynthesisUtterance | null = null;
+    const cancel = () => {
+      if (!isOpen()) return;
+      current = null;
+      speechSynthesis.cancel();
+    };
+    return {
+      cancel,
+      speak: (text, rate, ended) => {
+        if (!isOpen()) return;
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = lang;
+        if (voice) utterance.voice = voice;
+        utterance.rate = rate;
+        utterance.onend = utterance.onerror = () => {
+          if (!isOpen() || current !== utterance) return;
+          current = null;
+          ended();
+        };
+        current = utterance;
+        speechSynthesis.speak(utterance);
+      },
+      setPaused: paused => {
+        if (!isOpen() || this.paused() === paused) return;
+        if (paused) speechSynthesis.pause();
+        else speechSynthesis.resume();
+        this.paused.set(paused);
+      },
+      close: () => {
+        if (!isOpen()) return;
+        this.control = null;
+        this.stop();
+      }
+    };
+  }
+
   /** Reads a short test phrase with the given voice ('' = automatic) as the preview owner. */
   previewVoice(voiceURI: string, language: string) {
     const voice = this.voices().find(v => v.voiceURI === voiceURI);
@@ -125,22 +197,29 @@ export class SpeechService {
 
   pause() {
     if (!this.supported || !this.speaking()) return;
+    if (this.control) return this.control.pause();
     speechSynthesis.pause();
     this.paused.set(true);
   }
 
   resume() {
     if (!this.supported || !this.speaking()) return;
+    if (this.control) return this.control.resume();
     speechSynthesis.resume();
     this.paused.set(false);
   }
 
   stop() {
     if (!this.supported) return;
+    const control = this.control;
+    this.control = null;
     this.session++;
     speechSynthesis.cancel();
+    // Cancelling a paused reading leaves the browser paused, and the next one silent.
+    if (this.paused()) speechSynthesis.resume();
     this.speaking.set(null);
     this.paused.set(false);
+    control?.stopped();
   }
 
   /** Forget the start point, so the next reading starts from the beginning. */
@@ -224,7 +303,7 @@ function splitLongSentence(sentence: string): string[] {
   return current ? [...parts, current] : parts;
 }
 
-function splitIntoChunks(text: string): string[] {
+export function splitIntoChunks(text: string): string[] {
   const chunks: string[] = [];
   for (const block of text.split(/\n+/).map(b => b.trim()).filter(Boolean)) {
     let current = '';

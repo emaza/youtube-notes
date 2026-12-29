@@ -92,6 +92,10 @@ de cuota (`server/routes/transcript.js`).
 El altavoz la lee en voz alta con una voz de su idioma: desde el principio, desde la palabra en
 la que hagas clic o solo el texto seleccionado.
 
+Con el interruptor *Sync with video*, Play arranca a la vez el vídeo, silenciado, y la lectura en voz alta.
+Manda el vídeo: la lectura sigue sus pausas, saltos y velocidad. Si la voz no llega a tiempo, se acelera
+hasta 1,5×, y si no basta, el vídeo la espera (`src/services/video-reading.service.ts`).
+
 Se guarda en el navegador (IndexedDB) y aparece al volver a abrir el vídeo sin pedirla de nuevo;
 *Update* la vuelve a pedir. *Settings* muestra cuánto ocupan y permite borrarlas. Van en los
 backups solo si marcas la casilla de *Settings*, y se borran al borrar el vídeo.
