@@ -1,32 +1,27 @@
 // Comentarios de YouTube vía la Data API v3. La API key solo vive en el servidor.
-import { Router } from 'express';
-import { YOUTUBE_API_KEY, VIDEO_ID_RE } from '../config.js';
-import { commentsLimiter } from '../rate-limits.js';
-import { youtubeGet, sendYouTubeError, isValidPageToken, YouTubeApiError } from '../youtube-api.js';
+import { jsonError } from '../responses.js';
+import { VIDEO_ID_RE } from '../validation.js';
+import { youtubeGet, youtubeError, isValidPageToken, YouTubeApiError } from '../youtube-api.js';
 
 const COMMENTS_PAGE_SIZE = 20;
 
-export const commentsRouter = Router();
+export async function comments(_request, env, { videoId, order = 'relevance', pageToken }) {
+  if (typeof videoId !== 'string' || !VIDEO_ID_RE.test(videoId)) return jsonError(400, 'Invalid videoId.');
+  if (order !== 'relevance' && order !== 'time') return jsonError(400, 'Invalid order.');
+  if (!isValidPageToken(pageToken)) return jsonError(400, 'Invalid pageToken.');
 
-commentsRouter.get('/comments', commentsLimiter, async (req, res) => {
-  const { videoId, order = 'relevance', pageToken } = req.query;
-  if (typeof videoId !== 'string' || !VIDEO_ID_RE.test(videoId)) return res.status(400).json({ error: 'Invalid videoId.' });
-  if (order !== 'relevance' && order !== 'time') return res.status(400).json({ error: 'Invalid order.' });
-  if (!isValidPageToken(pageToken)) return res.status(400).json({ error: 'Invalid pageToken.' });
-
-  await proxyYouTubeComments(res, 'commentThreads', { videoId, order, pageToken },
+  return proxyYouTubeComments(env, 'commentThreads', { videoId, order, pageToken },
     item => toComment(item.id, item.snippet.topLevelComment.snippet, item.snippet.totalReplyCount));
-});
+}
 
-commentsRouter.get('/comments/replies', commentsLimiter, async (req, res) => {
-  const { parentId, pageToken } = req.query;
+export async function replies(_request, env, { parentId, pageToken }) {
   if (typeof parentId !== 'string' || !/^[A-Za-z0-9_.-]{1,100}$/.test(parentId)) {
-    return res.status(400).json({ error: 'Invalid parentId.' });
+    return jsonError(400, 'Invalid parentId.');
   }
-  if (!isValidPageToken(pageToken)) return res.status(400).json({ error: 'Invalid pageToken.' });
+  if (!isValidPageToken(pageToken)) return jsonError(400, 'Invalid pageToken.');
 
-  await proxyYouTubeComments(res, 'comments', { parentId, pageToken }, item => toComment(item.id, item.snippet, 0));
-});
+  return proxyYouTubeComments(env, 'comments', { parentId, pageToken }, item => toComment(item.id, item.snippet, 0));
+}
 
 function toComment(id, snippet, replyCount) {
   return {
@@ -41,27 +36,27 @@ function toComment(id, snippet, replyCount) {
   };
 }
 
-async function proxyYouTubeComments(res, resource, params, mapItem) {
-  if (!YOUTUBE_API_KEY) {
-    return res.status(503).json({ error: 'Comments are not configured on the server (YOUTUBE_API_KEY is missing).' });
+async function proxyYouTubeComments(env, resource, params, mapItem) {
+  if (!env.YOUTUBE_API_KEY) {
+    return jsonError(503, 'Comments are not configured on the server (YOUTUBE_API_KEY is missing).');
   }
 
   try {
-    const data = await youtubeGet(resource, {
+    const data = await youtubeGet(env, resource, {
       part: 'snippet',
       maxResults: COMMENTS_PAGE_SIZE,
       // Texto plano: evita recibir HTML de YouTube que habría que sanear.
       textFormat: 'plainText',
       ...params
     });
-    res.json({
+    return Response.json({
       comments: (data.items ?? []).map(mapItem),
       nextPageToken: data.nextPageToken || null
     });
   } catch (error) {
     if (error instanceof YouTubeApiError && error.reason === 'commentsDisabled') {
-      return res.json({ comments: [], nextPageToken: null, disabled: true });
+      return Response.json({ comments: [], nextPageToken: null, disabled: true });
     }
-    sendYouTubeError(res, error, 'Could not get the comments from YouTube.', 'Video or comment not found.');
+    return youtubeError(error, 'Could not get the comments from YouTube.', 'Video or comment not found.');
   }
 }

@@ -1,31 +1,23 @@
 // Chat con Gemini sobre un vídeo. La API key solo vive en el servidor.
-import express, { Router } from 'express';
 import { GoogleGenAI } from '@google/genai';
-import { GEMINI_API_KEY, GEMINI_MODEL, LANGUAGES, VIDEO_ID_RE } from '../config.js';
-import { chatLimiters } from '../rate-limits.js';
+import { jsonError } from '../responses.js';
+import { LANGUAGES, VIDEO_ID_RE } from '../validation.js';
 
 const MAX_MESSAGE_CHARS = 4000;
 const MAX_HISTORY_MESSAGES = 50;
 const MAX_HISTORY_CHARS = 100_000;
 
-const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-
-export const chatRouter = Router();
-
-chatRouter.post('/chat', ...chatLimiters, express.json({ limit: '300kb' }), async (req, res) => {
-  const input = validateChatRequest(req.body);
-  if (typeof input === 'string') {
-    return res.status(400).json({ error: input });
-  }
+export async function chat(request, env) {
+  const input = validateChatRequest(await request.json().catch(() => null));
+  if (typeof input === 'string') return jsonError(400, input);
 
   const { videoId, videoTitle, language, history, message } = input;
-
   const abort = new AbortController();
-  res.on('close', () => abort.abort());
 
   try {
+    const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
     const stream = await ai.models.generateContentStream({
-      model: GEMINI_MODEL,
+      model: env.GEMINI_MODEL,
       contents: [
         ...history.map(m => ({ role: m.role, parts: [{ text: m.text }] })),
         { role: 'user', parts: [{ text: message }] }
@@ -36,49 +28,53 @@ chatRouter.post('/chat', ...chatLimiters, express.json({ limit: '300kb' }), asyn
         abortSignal: abort.signal
       }
     });
-
-    // Respuesta NDJSON: una línea JSON por evento ("text", y al final "done" o "error").
-    res.status(200).set({
-      'Content-Type': 'application/x-ndjson; charset=utf-8',
-      'Cache-Control': 'no-cache',
-      'X-Accel-Buffering': 'no'
+    return new Response(toNdjson(stream, abort), {
+      headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-cache' }
     });
-    res.flushHeaders();
-
-    const sources = [];
-    const seen = new Set();
-    try {
-      for await (const chunk of stream) {
-        const text = chunk.text;
-        if (text) res.write(JSON.stringify({ type: 'text', text }) + '\n');
-
-        for (const g of chunk.candidates?.[0]?.groundingMetadata?.groundingChunks ?? []) {
-          const uri = g.web?.uri;
-          if (uri && /^https?:\/\//i.test(uri) && !seen.has(uri)) {
-            seen.add(uri);
-            sources.push({ title: g.web.title || uri, uri });
-          }
-        }
-      }
-      res.write(JSON.stringify({ type: 'done', sources }) + '\n');
-    } catch (error) {
-      if (abort.signal.aborted) return;
-      console.error('Error durante el streaming de Gemini:', error?.message || error);
-      res.write(JSON.stringify({ type: 'error', error: 'The AI response was interrupted. Please try again.' }) + '\n');
-    }
-    res.end();
   } catch (error) {
-    if (abort.signal.aborted) return;
     // No se reenvía el error original al cliente: podría incluir detalles internos.
     console.error('Error llamando a Gemini:', error?.message || error);
-    const status = error?.status === 429 ? 429 : 502;
-    res.status(status).json({
-      error: status === 429
-        ? 'The AI quota is temporarily used up. Try again later.'
-        : 'Could not connect to the AI. Please try again.'
-    });
+    return error?.status === 429
+      ? jsonError(429, 'The AI quota is temporarily used up. Try again later.')
+      : jsonError(502, 'Could not connect to the AI. Please try again.');
   }
-});
+}
+
+/** Una línea JSON por evento: "text", y al final "done" o "error". Si el navegador se va, se corta la petición a Gemini. */
+function toNdjson(stream, abort) {
+  const encoder = new TextEncoder();
+  return new ReadableStream({
+    async start(controller) {
+      const send = event => controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'));
+      const sources = [];
+      const seen = new Set();
+      try {
+        for await (const chunk of stream) {
+          if (abort.signal.aborted) return;
+          const text = chunk.text;
+          if (text) send({ type: 'text', text });
+
+          for (const g of chunk.candidates?.[0]?.groundingMetadata?.groundingChunks ?? []) {
+            const uri = g.web?.uri;
+            if (uri && /^https?:\/\//i.test(uri) && !seen.has(uri)) {
+              seen.add(uri);
+              sources.push({ title: g.web.title || uri, uri });
+            }
+          }
+        }
+        send({ type: 'done', sources });
+      } catch (error) {
+        if (abort.signal.aborted) return;
+        console.error('Error durante el streaming de Gemini:', error?.message || error);
+        send({ type: 'error', error: 'The AI response was interrupted. Please try again.' });
+      }
+      controller.close();
+    },
+    cancel() {
+      abort.abort();
+    }
+  });
+}
 
 function validateChatRequest(body) {
   if (!body || typeof body !== 'object') return 'Invalid request body.';
