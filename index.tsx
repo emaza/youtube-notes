@@ -11,7 +11,7 @@ bootstrapApplication(AppComponent, {
 }).catch(err => console.error(err));
 
 // Registered from code (not an inline <script>) so it works under a strict CSP.
-// The server decides whether it is enabled (SERVICE_WORKER env var); when it is
+// The server decides whether it is enabled (not on localhost); when it is
 // disabled, any previously installed worker and its caches are removed.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {

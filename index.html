@@ -7,7 +7,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#111827">
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="manifest" href="manifest.json">
+  <!-- Cloudflare Access only lets it through with the session cookie. -->
+  <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
 </head>
 <body class="bg-gray-900">
   <app-root></app-root>

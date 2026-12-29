@@ -1,0 +1,37 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "youtube-notes",
+  "main": "server/index.js",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    // Las rutas de la app (/watch, /folders…) reciben index.html.
+    "not_found_handling": "single-page-application",
+    // El servidor comprueba la sesión antes de entregar cualquier archivo.
+    "run_worker_first": true,
+  },
+  // ACCESS_* no son secretos: identifican la aplicación en Cloudflare Access. Con ACCESS_AUD vacío, no entra nadie.
+  "vars": {
+    "GEMINI_MODEL": "gemini-3.1-flash-lite",
+    "ACCESS_TEAM_URL": "https://polished-night-2fc7.cloudflareaccess.com",
+    "ACCESS_AUD": "",
+  },
+  // En Cloudflare se guardan como secretos; en este ordenador se leen de .env.local.
+  "secrets": { "required": ["GEMINI_API_KEY", "YOUTUBE_API_KEY"] },
+  // Entorno de desarrollo: lo que hay en la rama dev. Es otro Worker, con sus propias claves y su propio acceso.
+  "env": {
+    "dev": {
+      "name": "youtube-notes-dev",
+      "vars": {
+        "GEMINI_MODEL": "gemini-3.1-flash-lite",
+        "ACCESS_TEAM_URL": "https://polished-night-2fc7.cloudflareaccess.com",
+        "ACCESS_AUD": "",
+      },
+      "secrets": { "required": ["GEMINI_API_KEY", "YOUTUBE_API_KEY"] },
+    },
+  },
+}

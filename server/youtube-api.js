@@ -1,6 +1,6 @@
 // Cliente mínimo de la YouTube Data API v3, compartido por comentarios y búsqueda.
 // La API key solo vive en el servidor.
-import { YOUTUBE_API_KEY } from './config.js';
+import { jsonError } from './responses.js';
 
 const YOUTUBE_API_BASE = 'https://www.googleapis.com/youtube/v3';
 
@@ -13,12 +13,12 @@ export class YouTubeApiError extends Error {
 }
 
 /** GET a un recurso de la API; lanza YouTubeApiError si YouTube responde con error. */
-export async function youtubeGet(resource, params) {
+export async function youtubeGet(env, resource, params) {
   const url = new URL(`${YOUTUBE_API_BASE}/${resource}`);
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, String(value));
   }
-  url.searchParams.set('key', YOUTUBE_API_KEY);
+  url.searchParams.set('key', env.YOUTUBE_API_KEY);
 
   const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
   const data = await response.json().catch(() => ({}));
@@ -29,20 +29,20 @@ export async function youtubeGet(resource, params) {
 }
 
 /**
- * Responde al cliente con el error adecuado. `fallback` es el mensaje genérico
+ * La respuesta de error adecuada para el cliente. `fallback` es el mensaje genérico
  * (502) y `notFound` el del 404.
  */
-export function sendYouTubeError(res, error, fallback, notFound = 'Not found.') {
+export function youtubeError(error, fallback, notFound = 'Not found.') {
   if (error instanceof YouTubeApiError) {
-    if (error.status === 404) return res.status(404).json({ error: notFound });
+    if (error.status === 404) return jsonError(404, notFound);
     if (error.reason === 'quotaExceeded') {
-      return res.status(429).json({ error: 'The daily YouTube API quota has been used up. Try again tomorrow.' });
+      return jsonError(429, 'The daily YouTube API quota has been used up. Try again tomorrow.');
     }
     console.error('Error de la API de YouTube:', error.status, error.reason || error.message);
   } else {
     console.error('Error llamando a la API de YouTube:', error?.message || error);
   }
-  res.status(502).json({ error: fallback });
+  return jsonError(502, fallback);
 }
 
 export function isValidPageToken(token) {

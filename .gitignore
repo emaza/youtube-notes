@@ -10,8 +10,6 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
-.venv
-__pycache__
 *.local
 
 # Editor directories and files
@@ -30,8 +28,9 @@ __pycache__
 .env.*
 !.env.example
 
-# Angular cache
+# Angular and Wrangler caches
 .angular
+.wrangler
 
 # Playwright
 test-results/

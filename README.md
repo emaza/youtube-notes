@@ -25,41 +25,41 @@ en cada caso.
 ## Arquitectura
 
 ```
-Navegador (Angular)  ──POST /api/chat─────▶  server/index.js (Express)  ──▶  Gemini API
+Navegador (Angular)  ──POST /api/chat─────▶  server/index.js (Worker)   ──▶  Gemini API
                      ──GET  /api/comments─▶     ├─ GEMINI_API_KEY      ──▶  YouTube Data API v3
                      ──GET  /api/search───▶     └─ YOUTUBE_API_KEY  (solo aquí)
 ```
 
 Las API keys **nunca** llegan al navegador: el frontend llama a `/api/chat`,
-`/api/comments` y `/api/search` en el propio servidor, que valida la petición, aplica límites y
-llama a Gemini o a YouTube.
+`/api/comments` y `/api/search` en el propio servidor, que valida la petición y llama a
+Gemini o a YouTube.
 
-Protecciones del servidor:
+El servidor es un Worker de Cloudflare que también entrega la app compilada. Protecciones:
 
-- **Rate limit por IP** (por minuto y por día) para que nadie te agote la cuota.
+- **Acceso solo con Cloudflare Access**: pide el inicio de sesión antes de llegar a la app, y el Worker
+  comprueba además la firma de cada petición (`server/access.js`). Si falta algo por configurar, no entra nadie.
 - **Validación de entrada**: ID de vídeo, idioma, tamaño del mensaje e historial.
-- **Contraseña opcional** (`APP_PASSWORD`) que protege toda la app con HTTP Basic Auth.
-  Muy recomendable si es para uso personal.
-- **Cabeceras de seguridad** (Helmet) con una CSP estricta.
+- **Cabeceras de seguridad** con una CSP estricta (`server/responses.js`).
 - Los errores de Gemini no se reenvían al cliente.
 
 ## Desarrollo local
 
-Requisitos: Node.js 22.22.3+, 24.15+ o 26+ y, para las transcripciones, Python 3.8+.
+Requisitos: Node.js 22.22.3+, 24.15+ o 26+.
 
 ```bash
 npm install
-cp .env.example .env.local   # y pon tu GEMINI_API_KEY
-npm run setup:python         # opcional: transcripciones (crea .venv e instala la librería)
+cp .env.example .env.local   # y pon tus claves
 npm run dev                  # API en :8080 + Angular en http://localhost:3000
 ```
 
-En desarrollo abre siempre http://localhost:3000. El servidor de :8080 solo atiende la API:
-la app compilada (`dist/`) únicamente se sirve en producción (`NODE_ENV=production`).
+En desarrollo abre siempre http://localhost:3000. Para probar la app compilada, tal como se publica:
+`npm start` y http://localhost:8080. En `localhost` no se pide iniciar sesión.
+
+Tests: `npm run test:server` (el servidor) y `npm run test:e2e` (la app, en Google Chrome).
 
 Consigue la API key en <https://aistudio.google.com/apikey>.
 
-### Comentarios y búsqueda de YouTube (opcional)
+### Comentarios y búsqueda de YouTube
 
 La pestaña *Comments* muestra los comentarios del vídeo y el buscador del input
 principal busca vídeos, ambos usando la YouTube Data API v3. Para activarlos:
@@ -72,8 +72,7 @@ principal busca vídeos, ambos usando la YouTube Data API v3. Para activarlos:
 
 Cada página de comentarios o de respuestas gasta 1 unidad de la cuota diaria
 gratuita de 10.000, pero **cada búsqueda gasta 100** (unas 100 búsquedas al día).
-Por eso las búsquedas tienen su propio rate limit por IP (10/min y 100/día) y el
-navegador guarda los resultados en un caché local (`localStorage`, clave
+Por eso el navegador guarda los resultados en un caché local (`localStorage`, clave
 `yt-search-cache`) indexado por los parámetros de búsqueda de la URL: volver atrás o
 recargar no repite la petición. El nº máximo de búsquedas cacheadas se configura en
 *Settings* (0 lo desactiva); el caché no se incluye en los backups.
@@ -83,15 +82,12 @@ En el input principal: pegar un enlace abre el vídeo; escribir texto y pulsar l
 con todas las opciones de `search.list` que funcionan con API key (las que requieren
 OAuth, como `forMine`, no están disponibles).
 
-Sin `YOUTUBE_API_KEY` el resto de la app funciona igual.
-
-### Transcripción (opcional)
+### Transcripción
 
 La pestaña *Transcript* tiene un botón que carga la transcripción del vídeo; al pulsar la marca
-de tiempo de una línea, el vídeo salta a ese momento. La obtiene el servidor con la librería de
-Python [youtube-transcript-api](https://github.com/jdepoix/youtube-transcript-api), sin API key
-ni gasto de cuota. `npm run setup:python` la instala en `.venv` (en Debian y Ubuntu hace falta
-antes el paquete `python3-venv`); para usar otro Python, define `PYTHON_BIN`.
+de tiempo de una línea, el vídeo salta a ese momento. La obtiene el servidor igual que la librería de
+Python [youtube-transcript-api](https://github.com/jdepoix/youtube-transcript-api), sin API key ni gasto
+de cuota (`server/routes/transcript.js`).
 
 El altavoz la lee en voz alta con una voz de su idioma: desde el principio, desde la palabra en
 la que hagas clic o solo el texto seleccionado.
@@ -102,77 +98,45 @@ backups solo si marcas la casilla de *Settings*, y se borran al borrar el vídeo
 
 Sale en el idioma elegido en *Settings* si el vídeo la tiene, y si no, en el idioma hablado.
 
-La librería no es oficial: puede dejar de funcionar si YouTube cambia, y YouTube suele bloquear
-las IP de proveedores en la nube, así que en un despliegue como Cloud Run puede fallar aunque en
-local funcione.
+No es una vía oficial: puede dejar de funcionar si YouTube cambia, y YouTube suele bloquear las IP de
+proveedores en la nube, así que en la app publicada puede fallar aunque en local funcione. En ese caso,
+se puede cargar en local, exportar el backup con las transcripciones e importarlo en la app publicada.
 
-## Producción
+## Publicación
 
-```bash
-npm run build
-GEMINI_API_KEY=... APP_PASSWORD=... npm start   # http://localhost:8080
-```
+Al unirse un cambio a una de estas ramas, se publica solo si pasan los tests (`.github/workflows/deploy.yml`):
 
-### Variables de entorno
+| Rama | Entorno | Worker |
+| --- | --- | --- |
+| `dev` | Desarrollo | `youtube-notes-dev` |
+| `main` | Producción | `youtube-notes` |
 
-| Variable | Obligatoria | Por defecto | Descripción |
-| --- | --- | --- | --- |
-| `GEMINI_API_KEY` | sí | — | Clave de la API de Gemini |
-| `APP_PASSWORD` | no | (sin contraseña) | Activa usuario/contraseña para toda la app (el usuario puede ser cualquiera) |
-| `YOUTUBE_API_KEY` | no | (sin comentarios ni búsqueda) | Clave de la YouTube Data API v3 para los comentarios y la búsqueda de vídeos |
-| `GEMINI_MODEL` | no | `gemini-flash-latest` | Modelo a usar |
-| `RATE_LIMIT_PER_MINUTE` | no | `10` | Peticiones a la IA por IP y minuto |
-| `RATE_LIMIT_PER_DAY` | no | `200` | Peticiones a la IA por IP y día |
-| `TRUST_PROXY` | no | `1` | Nº de proxies delante del servidor (para obtener la IP real) |
-| `PYTHON_BIN` | no | `.venv`, o `python3` | Python con `youtube-transcript-api`, para las transcripciones |
-| `PORT` | no | `8080` | Puerto |
-| `SERVICE_WORKER` | no | `true` | Con `false` no se instala el service worker de la PWA y se elimina si ya estaba instalado. Recomendado en desarrollo: su caché sirve el código anterior en la primera recarga |
+Al publicar `main` también sube la versión de `package.json`: la segunda cifra si llega algún commit `feat: …`
+y la tercera si no. No se cambia a mano. El entorno de desarrollo la muestra a partir del siguiente cambio que
+se una a `dev`.
 
-### Despliegue con Docker (p. ej. Google Cloud Run)
+Ajustes necesarios; los de Cloudflare son distintos en cada entorno:
 
-El `Dockerfile` construye la app y genera una imagen que solo contiene el servidor
-y los ficheros compilados.
+| Ajuste | Dónde se guarda |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN`, para publicar | Secreto de Actions, en GitHub |
+| `CLOUDFLARE_ACCOUNT_ID`; sin ella no se publica | Variable de Actions, en GitHub |
+| `GEMINI_API_KEY` y `YOUTUBE_API_KEY` | Secretos del Worker, en Cloudflare |
+| `GEMINI_MODEL`, el modelo del chat | `wrangler.jsonc` |
+| `ACCESS_TEAM_URL` y `ACCESS_AUD`, para saber quién entra | `wrangler.jsonc`; no son secretos |
 
-#### Probar el contenedor en local
+Las claves de `.env.local` se copian a cada Worker así (con `--env ""`, a producción):
 
 ```bash
-docker build -t youtube-notes .
-docker run -d --name youtube-notes --env-file .env.local -p 8080:8080 youtube-notes
-docker logs -f youtube-notes
+grep -E '^(GEMINI|YOUTUBE)_API_KEY=' .env.local | npx wrangler secret bulk /dev/stdin --env dev
 ```
 
-La app queda en http://localhost:8080. Si `APP_PASSWORD` está definida, el navegador
-pide usuario y contraseña: el usuario puede ser cualquiera y la contraseña es el
-valor de `APP_PASSWORD`.
-
-El contenedor ejecuta el código que había al hacer `docker build`, así que **cada vez
-que cambies código hay que reconstruir la imagen** antes de volver a lanzarla:
-
-```bash
-docker rm -f youtube-notes
-docker build -t youtube-notes .
-docker run -d --name youtube-notes --env-file .env.local -p 8080:8080 youtube-notes
-```
-
-Si solo cambias `.env.local`, no hace falta reconstruir: basta con `docker rm -f` y
-volver a hacer `docker run`.
-
-Para pararlo y borrarlo: `docker rm -f youtube-notes`.
-
-Ejemplo con Cloud Run, guardando la clave en Secret Manager (no en texto plano):
-
-```bash
-printf '%s' "TU_API_KEY" | gcloud secrets create gemini-api-key --data-file=-
-gcloud run deploy youtube-notes --source . --region europe-west1 \
-  --allow-unauthenticated \
-  --set-secrets GEMINI_API_KEY=gemini-api-key:latest,APP_PASSWORD=app-password:latest
-```
-
-Cualquier otra plataforma que ejecute contenedores o Node (Render, Fly.io, Railway…)
-sirve igual: define las variables de entorno en su panel de secretos.
+Las notas, carpetas, colecciones y transcripciones se guardan en el navegador, separadas por dirección: ni la
+app local ni los dos entornos las comparten. Se pasan de uno a otro con *Export Backup* e *Import Backup*, en
+*Settings*.
 
 ### Recomendaciones extra
 
-- En Google AI Studio / Cloud Console, **restringe la API key** a la
-  "Generative Language API" y pon un **límite de presupuesto** o cuota.
+- En Google AI Studio / Cloud Console, **restringe cada API key** a su API y pon un **límite de presupuesto**
+  o cuota.
 - Nunca subas `.env.local` al repositorio (ya está en `.gitignore`).

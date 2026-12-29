@@ -1,11 +1,8 @@
 // Búsqueda de vídeos vía la Data API v3 (search.list). Cada búsqueda cuesta 100
 // unidades de cuota, así que se valida todo antes de llamar a YouTube.
-import { Router } from 'express';
-import { YOUTUBE_API_KEY } from '../config.js';
-import { searchLimiters, categoriesLimiter } from '../rate-limits.js';
-import { youtubeGet, sendYouTubeError, isValidPageToken } from '../youtube-api.js';
-
-export const searchRouter = Router();
+import { decodeEntities } from '../entities.js';
+import { jsonError } from '../responses.js';
+import { youtubeGet, youtubeError, isValidPageToken } from '../youtube-api.js';
 
 // Parámetros de search.list con valores cerrados. Los que requieren OAuth
 // (forMine, forContentOwner, forDeveloper, onBehalfOfContentOwner*) o están
@@ -46,58 +43,57 @@ const handleCache = new Map();
 const categoriesCache = new Map();
 const MAX_CACHE_ENTRIES = 500;
 
-searchRouter.get('/search', searchLimiters, async (req, res) => {
-  if (!YOUTUBE_API_KEY) return notConfigured(res);
+export async function search(_request, env, query) {
+  if (!env.YOUTUBE_API_KEY) return notConfigured();
 
-  const { params, error } = validateSearchParams(req.query);
-  if (error) return res.status(400).json({ error });
+  const { params, error } = validateSearchParams(query);
+  if (error) return jsonError(400, error);
 
   try {
     if (params.channel) {
-      const channelId = await resolveChannel(params.channel);
-      if (!channelId) return res.status(404).json({ error: `Channel not found: ${params.channel}` });
+      const channelId = await resolveChannel(env, params.channel);
+      if (!channelId) return jsonError(404, `Channel not found: ${params.channel}`);
       params.channelId = channelId;
       delete params.channel;
     }
 
-    const data = await youtubeGet('search', { part: 'snippet', type: 'video', ...params });
-    res.json({
+    const data = await youtubeGet(env, 'search', { part: 'snippet', type: 'video', ...params });
+    return Response.json({
       results: (data.items ?? []).filter(item => item.id?.videoId).map(toResult),
       nextPageToken: data.nextPageToken || null,
       prevPageToken: data.prevPageToken || null,
       totalResults: data.pageInfo?.totalResults ?? 0
     });
   } catch (err) {
-    sendYouTubeError(res, err, 'Could not search YouTube.');
+    return youtubeError(err, 'Could not search YouTube.');
   }
-});
+}
 
-searchRouter.get('/search/categories', categoriesLimiter, async (req, res) => {
-  if (!YOUTUBE_API_KEY) return notConfigured(res);
+export async function categories(_request, env, { regionCode = 'US', hl = 'en' }) {
+  if (!env.YOUTUBE_API_KEY) return notConfigured();
 
-  const { regionCode = 'US', hl = 'en' } = req.query;
   if (typeof regionCode !== 'string' || !PATTERN_PARAMS.regionCode.test(regionCode)) {
-    return res.status(400).json({ error: 'Invalid regionCode.' });
+    return jsonError(400, 'Invalid regionCode.');
   }
-  if (typeof hl !== 'string' || !/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(hl)) return res.status(400).json({ error: 'Invalid hl.' });
+  if (typeof hl !== 'string' || !/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(hl)) return jsonError(400, 'Invalid hl.');
 
   const cacheKey = `${regionCode}|${hl}`;
-  if (categoriesCache.has(cacheKey)) return res.json({ categories: categoriesCache.get(cacheKey) });
+  if (categoriesCache.has(cacheKey)) return Response.json({ categories: categoriesCache.get(cacheKey) });
 
   try {
-    const data = await youtubeGet('videoCategories', { part: 'snippet', regionCode, hl });
-    const categories = (data.items ?? [])
+    const data = await youtubeGet(env, 'videoCategories', { part: 'snippet', regionCode, hl });
+    const found = (data.items ?? [])
       .filter(item => item.snippet?.assignable)
       .map(item => ({ id: item.id, title: item.snippet.title }));
-    remember(categoriesCache, cacheKey, categories);
-    res.json({ categories });
+    remember(categoriesCache, cacheKey, found);
+    return Response.json({ categories: found });
   } catch (err) {
-    sendYouTubeError(res, err, 'Could not get the YouTube categories.');
+    return youtubeError(err, 'Could not get the YouTube categories.');
   }
-});
+}
 
-function notConfigured(res) {
-  return res.status(503).json({ error: 'Search is not configured on the server (YOUTUBE_API_KEY is missing).' });
+function notConfigured() {
+  return jsonError(503, 'Search is not configured on the server (YOUTUBE_API_KEY is missing).');
 }
 
 /** Valida la query del cliente y devuelve solo los parámetros admitidos. */
@@ -163,13 +159,13 @@ function validateSearchParams(query) {
 }
 
 /** ID del canal: tal cual si ya es un ID, o resolviendo el @handle (1 unidad de cuota). */
-async function resolveChannel(channel) {
+async function resolveChannel(env, channel) {
   if (CHANNEL_ID_RE.test(channel)) return channel;
 
   const key = channel.toLowerCase();
   if (handleCache.has(key)) return handleCache.get(key);
 
-  const data = await youtubeGet('channels', { part: 'id', forHandle: channel });
+  const data = await youtubeGet(env, 'channels', { part: 'id', forHandle: channel });
   const channelId = data.items?.[0]?.id || null;
   if (channelId) remember(handleCache, key, channelId);
   return channelId;
@@ -193,17 +189,4 @@ function toResult(item) {
     thumbnail: (thumbnails.medium ?? thumbnails.high ?? thumbnails.default)?.url || '',
     liveBroadcastContent: snippet.liveBroadcastContent || 'none'
   };
-}
-
-// search.list devuelve título y descripción con entidades HTML (p. ej. &#39;).
-const NAMED_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-
-function decodeEntities(text) {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, entity) => {
-    if (entity[0] === '#') {
-      const code = entity[1].toLowerCase() === 'x' ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10);
-      return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : match;
-    }
-    return NAMED_ENTITIES[entity.toLowerCase()] ?? match;
-  });
 }
