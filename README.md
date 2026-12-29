@@ -125,10 +125,13 @@ Ajustes necesarios; los de Cloudflare son distintos en cada entorno:
 | `GEMINI_MODEL`, el modelo del chat | `wrangler.jsonc` |
 | `ACCESS_TEAM_URL` y `ACCESS_AUD`, para saber quién entra | `wrangler.jsonc`; no son secretos |
 
-Las claves de `.env.local` se copian a cada Worker así (con `--env ""`, a producción):
+Las claves se copian a cada Worker así, con el identificador de la cuenta. Las de desarrollo están en
+`.env.local` y las de producción, en `.env.pro` (ninguno se sube al repositorio):
 
 ```bash
+export CLOUDFLARE_ACCOUNT_ID=...
 grep -E '^(GEMINI|YOUTUBE)_API_KEY=' .env.local | npx wrangler secret bulk /dev/stdin --env dev
+grep -E '^(GEMINI|YOUTUBE)_API_KEY=' .env.pro | npx wrangler secret bulk /dev/stdin --env ""
 ```
 
 Las notas, carpetas, colecciones y transcripciones se guardan en el navegador, separadas por dirección: ni la

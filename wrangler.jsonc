@@ -29,7 +29,7 @@
       "vars": {
         "GEMINI_MODEL": "gemini-3.1-flash-lite",
         "ACCESS_TEAM_URL": "https://polished-night-2fc7.cloudflareaccess.com",
-        "ACCESS_AUD": "",
+        "ACCESS_AUD": "3e27850d1e049eb96a5cdc6dd38dee45fdeccd9c845805248ff44ef1fe60549f",
       },
       "secrets": { "required": ["GEMINI_API_KEY", "YOUTUBE_API_KEY"] },
     },
