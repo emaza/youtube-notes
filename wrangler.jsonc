@@ -18,7 +18,7 @@
   "vars": {
     "GEMINI_MODEL": "gemini-3.1-flash-lite",
     "ACCESS_TEAM_URL": "https://polished-night-2fc7.cloudflareaccess.com",
-    "ACCESS_AUD": "",
+    "ACCESS_AUD": "dcaafcad27bfd5b7199f4b96efe3e59dfb8da3b4f622a640adbcba80e5f4021b",
   },
   // En Cloudflare se guardan como secretos; en este ordenador se leen de .env.local.
   "secrets": { "required": ["GEMINI_API_KEY", "YOUTUBE_API_KEY"] },
