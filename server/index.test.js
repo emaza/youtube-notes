@@ -84,6 +84,27 @@ test('transcripción: distingue el bloqueo de YouTube, el vídeo que no existe y
   assert.deepEqual(await (await ask()).json(), { language: '', languageCode: '', segments: [] });
 });
 
+test('información: descripción, fecha y visitas, y 404 si el vídeo no existe', async () => {
+  const videos = 'https://www.googleapis.com/youtube/v3/videos';
+  const ask = (videoId = 'aaaaaaaaaaa', e = env) => get(`http://localhost/api/video-info?videoId=${videoId}`, {}, e);
+  const video = statistics => () => Response.json({
+    items: [{ snippet: { title: 'x', description: 'Hola\nhttps://example.com', publishedAt: '2024-01-02T03:04:05Z' }, statistics }]
+  });
+
+  replies[videos] = video({ viewCount: '1234', likeCount: '5' });
+  const response = await ask();
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await response.json(), { description: 'Hola\nhttps://example.com', publishedAt: '2024-01-02T03:04:05Z', viewCount: 1234 });
+  replies[videos] = video({});
+  assert.equal((await (await ask()).json()).viewCount, null);
+  replies[videos] = () => Response.json({ items: [] });
+  assert.equal((await ask()).status, 404);
+  replies[videos] = () => Response.json({ error: { errors: [{ reason: 'quotaExceeded' }] } }, { status: 403 });
+  assert.equal((await ask()).status, 429);
+  assert.equal((await ask('corto')).status, 400);
+  assert.equal((await ask(undefined, { ...env, YOUTUBE_API_KEY: '' })).status, 503);
+});
+
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models/modelo:streamGenerateContent';
 const ask = () => worker.fetch(new Request('http://localhost/api/chat', {
   method: 'POST',

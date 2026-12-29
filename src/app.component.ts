@@ -16,6 +16,7 @@ import { AssistantComponent } from './components/assistant/assistant.component';
 import { NotesComponent } from './components/notes/notes.component';
 import { SettingsModalComponent } from './components/settings-modal/settings-modal.component';
 import { CommentsComponent } from './components/comments/comments.component';
+import { VideoInfoComponent } from './components/video-info/video-info.component';
 import { TranscriptComponent } from './components/transcript/transcript.component';
 import { SearchResultsComponent } from './components/search-results/search-results.component';
 import { TabWindowComponent } from './components/tab-window/tab-window.component';
@@ -60,6 +61,7 @@ import { LANGUAGES } from './utils/languages';
     NotesComponent,
     SettingsModalComponent,
     CommentsComponent,
+    VideoInfoComponent,
     TranscriptComponent,
     SearchResultsComponent,
     TabWindowComponent,

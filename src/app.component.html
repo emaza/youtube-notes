@@ -184,6 +184,13 @@
           [videoId]="workspace.videoId()!"
         ></app-comments>
 
+        <app-video-info
+          appTabPanel="info"
+          [active]="isActive('info')"
+          [videoId]="workspace.videoId()!"
+          (seek)="player.seekTo($event)"
+        ></app-video-info>
+
         <app-transcript
           appTabPanel="transcript"
           [active]="isActive('transcript')"
