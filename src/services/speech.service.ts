@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { StorageService } from './storage.service';
+import { AppSettings, StorageService } from './storage.service';
 import { markdownToText, wordRangeAt } from '../utils/speech-text';
 
 // App language code (settings) -> BCP 47 tag for the speech engine.
@@ -14,6 +14,23 @@ const SPEECH_LANGS: Record<string, string> = {
 
 // Chrome stops long utterances (~15 s with remote voices), so text is read in chunks.
 export const MAX_CHUNK_CHARS = 200;
+
+export type VoiceSetting = 'voiceRate' | 'voicePitch' | 'voiceVolume';
+
+/** Limits of the voice settings. Online voices don't read faster than 2. */
+export const VOICE_RANGES: Record<VoiceSetting, { min: number; max: number }> = {
+  voiceRate: { min: 0.5, max: 2 },
+  voicePitch: { min: 0, max: 2 },
+  voiceVolume: { min: 0.1, max: 1 }
+};
+
+/** Saved value of a voice setting within its limits; 1, the normal voice, if there is none. */
+export function voiceSetting(settings: AppSettings | null, name: VoiceSetting): number {
+  const value = settings?.[name];
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 1;
+  const { min, max } = VOICE_RANGES[name];
+  return Math.min(max, Math.max(min, value));
+}
 
 // CSS highlight painting the clicked word in read-only texts, which show no caret.
 const START_HIGHLIGHT = 'speech-start';
@@ -96,6 +113,8 @@ export class SpeechService {
   }
 
   /**
+   * Reads with the language, speed, pitch and volume saved in settings; `language` is the one of
+   * the text, used if none is saved.
    * `voiceURI` overrides the voice saved in settings; an empty string forces the automatic one.
    */
   async speakText(owner: object, text: string, language: string, voiceURI?: string) {
@@ -104,12 +123,16 @@ export class SpeechService {
     const session = this.session;
     this.speaking.set(owner);
 
-    const lang = SPEECH_LANGS[language] ?? language;
+    const settings = this.storage.getAppSettings();
+    const wanted = settings?.voiceLanguage || language;
+    const lang = SPEECH_LANGS[wanted] ?? wanted;
+    const rate = voiceSetting(settings, 'voiceRate');
     const voice = await this.findVoice(lang, voiceURI);
     // Stopped or replaced while waiting for the voices to load.
     if (this.speaking() !== owner || this.session !== session) return;
 
-    const chunks = splitIntoChunks(text);
+    // A slow voice takes longer to read the same text.
+    const chunks = splitIntoChunks(text, MAX_CHUNK_CHARS * Math.min(1, rate));
     if (chunks.length === 0) {
       this.speaking.set(null);
       return;
@@ -119,6 +142,9 @@ export class SpeechService {
       const utterance = new SpeechSynthesisUtterance(chunk);
       utterance.lang = lang;
       if (voice) utterance.voice = voice;
+      utterance.rate = rate;
+      utterance.pitch = voiceSetting(settings, 'voicePitch');
+      utterance.volume = voiceSetting(settings, 'voiceVolume');
       if (i === chunks.length - 1) utterance.onend = () => this.finish(owner, session);
       utterance.onerror = () => this.finish(owner, session);
       speechSynthesis.speak(utterance);
@@ -128,6 +154,7 @@ export class SpeechService {
   /**
    * Starts a reading whose phrases are given one by one, controlled by `control`. Null when it
    * can't be read or it was stopped while the voices were loading.
+   * The language and the speed are the given ones, not those saved in settings.
    */
   async open(owner: object, language: string, control: PhraseControl): Promise<PhraseReader | null> {
     if (!this.supported) return null;
@@ -136,6 +163,7 @@ export class SpeechService {
     this.speaking.set(owner);
     this.control = control;
 
+    const settings = this.storage.getAppSettings();
     const lang = SPEECH_LANGS[language] ?? language;
     const voice = await this.findVoice(lang);
     const isOpen = () => this.session === session;
@@ -156,6 +184,8 @@ export class SpeechService {
         utterance.lang = lang;
         if (voice) utterance.voice = voice;
         utterance.rate = rate;
+        utterance.pitch = voiceSetting(settings, 'voicePitch');
+        utterance.volume = voiceSetting(settings, 'voiceVolume');
         utterance.onend = utterance.onerror = () => {
           if (!isOpen() || current !== utterance) return;
           current = null;
@@ -289,12 +319,12 @@ export class SpeechService {
 }
 
 /** Cuts between words what has no punctuation for too long (e.g. an auto-generated transcript). */
-function splitLongSentence(sentence: string): string[] {
-  if (sentence.length <= MAX_CHUNK_CHARS) return [sentence];
+function splitLongSentence(sentence: string, maxChars: number): string[] {
+  if (sentence.length <= maxChars) return [sentence];
   const parts: string[] = [];
   let current = '';
   for (const word of sentence.match(/\S+\s*/g) ?? []) {
-    if (current && (current + word).length > MAX_CHUNK_CHARS) {
+    if (current && (current + word).length > maxChars) {
       parts.push(current);
       current = '';
     }
@@ -303,12 +333,12 @@ function splitLongSentence(sentence: string): string[] {
   return current ? [...parts, current] : parts;
 }
 
-export function splitIntoChunks(text: string): string[] {
+export function splitIntoChunks(text: string, maxChars = MAX_CHUNK_CHARS): string[] {
   const chunks: string[] = [];
   for (const block of text.split(/\n+/).map(b => b.trim()).filter(Boolean)) {
     let current = '';
-    for (const sentence of (block.match(/[^.!?;:]+[.!?;:]*\s*/g) ?? [block]).flatMap(splitLongSentence)) {
-      if (current && (current + sentence).length > MAX_CHUNK_CHARS) {
+    for (const sentence of (block.match(/[^.!?;:]+[.!?;:]*\s*/g) ?? [block]).flatMap(s => splitLongSentence(s, maxChars))) {
+      if (current && (current + sentence).length > maxChars) {
         chunks.push(current.trim());
         current = '';
       }

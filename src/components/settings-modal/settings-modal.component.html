@@ -80,6 +80,47 @@
           @if (languageVoices().length === 0) {
             <p class="mt-1 text-xs text-gray-500">Your browser has no voices available for this language.</p>
           }
+
+          <label for="voiceLanguage" class="block text-sm font-medium text-gray-400 mt-4 mb-2">Voice language</label>
+          <div class="relative">
+            <select
+              id="voiceLanguage"
+              (change)="onVoiceLanguageChange($event)"
+              class="block w-full bg-gray-700 border border-gray-600 text-white py-2 px-3 pr-8 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 appearance-none transition-colors"
+            >
+              <option value="" [selected]="!voiceLanguage()">Same as the text</option>
+              @for (lang of availableLanguages(); track lang.code) {
+                <option [value]="lang.code" [selected]="lang.code === voiceLanguage()">{{ lang.name }}</option>
+              }
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-400">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+              </svg>
+            </div>
+          </div>
+          <p class="mt-1 text-xs text-gray-500">"Same as the text" reads notes and chat in the AI response language, and transcripts in their own.</p>
+
+          @for (slider of voiceSliders; track slider.name) {
+            <div class="mt-4">
+              <div class="flex justify-between items-center text-sm mb-1">
+                <label [for]="slider.name" class="font-medium text-gray-400">{{ slider.label }}</label>
+                <span class="font-mono text-gray-200" aria-hidden="true">{{ voiceValueLabel(slider.name) }}</span>
+              </div>
+              <input
+                type="range"
+                [id]="slider.name"
+                [min]="voiceRanges[slider.name].min"
+                [max]="voiceRanges[slider.name].max"
+                [step]="slider.step"
+                [value]="voiceValues()[slider.name]"
+                [attr.aria-valuetext]="voiceValueLabel(slider.name)"
+                (input)="onVoiceSliderInput(slider.name, $event)"
+                class="block w-full accent-purple-500 cursor-pointer"
+              >
+            </div>
+          }
+          <p class="mt-2 text-xs text-gray-500">Used from the next reading on. With "Sync with video", the video sets the speed and the transcript sets the language.</p>
         </div>
 
         <!-- Install App Button (Conditional) -->
