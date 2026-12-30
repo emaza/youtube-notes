@@ -1,0 +1,29 @@
+<div class="h-full overflow-y-auto custom-scrollbar p-4">
+  @if (info(); as i) {
+    <p class="flex flex-wrap gap-x-3 text-sm font-semibold text-gray-200 mb-3">
+      @if (i.viewCount !== null) {
+        <span>{{ i.viewCount | number }} {{ i.viewCount === 1 ? 'view' : 'views' }}</span>
+      }
+      @if (i.publishedAt) {
+        <span>{{ i.publishedAt | date:'mediumDate' }}</span>
+      }
+    </p>
+    @if (i.description) {
+      <!-- In one line: the spaces and line breaks between the parts would be shown. -->
+      <p data-description class="text-sm text-gray-300 whitespace-pre-wrap break-words select-text">@for (part of parts(); track $index) {@switch (part.type) {@case ('link') {<a [href]="part.url" [title]="part.url" target="_blank" rel="noopener noreferrer nofollow" class="text-blue-400 hover:underline">{{ part.text }}</a>}@case ('time') {<button type="button" (click)="seek.emit(part.seconds)" [title]="'Go to ' + part.text" class="text-green-400 hover:underline tabular-nums cursor-pointer">{{ part.text }}</button>}@default {{{ part.text }}}}}</p>
+    } @else {
+      <p class="text-sm text-gray-400 text-center py-8">This video has no description.</p>
+    }
+  } @else if (loading()) {
+    <p role="status" class="text-sm text-gray-500 text-center py-8">Loading video info...</p>
+  } @else if (error()) {
+    <div class="text-sm text-red-400 text-center py-8 space-y-3">
+      <p role="alert">{{ error() }}</p>
+      <button (click)="load()" class="text-xs px-3 py-1 rounded bg-gray-700 text-white hover:bg-gray-600 cursor-pointer">Try again</button>
+    </div>
+  } @else {
+    <div class="text-center py-8">
+      <button (click)="load()" class="text-sm px-4 py-1.5 rounded-md bg-gray-700 text-white hover:bg-gray-600 cursor-pointer">Load video info</button>
+    </div>
+  }
+</div>

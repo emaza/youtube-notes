@@ -82,7 +82,7 @@ async function fetchSegments(track) {
 export function parseSegments(xml) {
   return [...xml.matchAll(/<text start="([\d.]+)"[^>]*>([^<]*)<\/text>/g)]
     .map(([, start, text]) => ({
-      start: Math.floor(Number(start)),
+      start: Number(start),
       // El texto es HTML dentro de XML: lleva las entidades dos veces.
       text: decodeEntities(decodeEntities(text).replace(/<[^>]*>/g, '')).split(/\s+/).filter(Boolean).join(' ')
     }))
