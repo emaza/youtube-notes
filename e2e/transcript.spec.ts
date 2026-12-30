@@ -227,6 +227,11 @@ test.describe('Transcript', () => {
     await expect(saved).toContainText('IndexedDB');
     await expect(saved).toContainText(/1 \(0\.\d KB\)/);
     await saved.getByRole('button', { name: 'Delete saved transcripts' }).click();
+    const confirmation = page.locator('app-confirmation-modal[title="Delete Saved Transcripts"]');
+    await confirmation.getByRole('button', { name: 'Cancel' }).click();
+    await expect(saved).toContainText(/1 \(0\.\d KB\)/);
+    await saved.getByRole('button', { name: 'Delete saved transcripts' }).click();
+    await confirmation.getByRole('button', { name: 'Delete' }).click();
     await expect(saved).toContainText('0 (0 KB)');
     await expect(saved.getByRole('button')).toBeDisabled();
     await page.reload();

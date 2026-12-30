@@ -39,6 +39,12 @@ export interface AppSettings {
   searchCacheSize?: number;
   /** `SpeechSynthesisVoice.voiceURI` chosen for reading aloud; unset means automatic. */
   voiceURI?: string;
+  /** App language code to read aloud in; unset means the one of the text. */
+  voiceLanguage?: string;
+  /** Speed, pitch and volume of the reading voice; unset means 1 (see `VOICE_RANGES`). */
+  voiceRate?: number;
+  voicePitch?: number;
+  voiceVolume?: number;
   notesOrder?: NotesOrder;
   /** Read the transcript aloud along with the video. */
   syncTranscript?: boolean;

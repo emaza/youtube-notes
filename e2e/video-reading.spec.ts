@@ -52,7 +52,7 @@ const LINES = [
   { start: 60, text: 'Una frase mucho más adelante, después de un silencio.' }
 ];
 
-async function setup(page: Page, { lines = LINES, charsPerSecond = 25, sync = true } = {}) {
+async function setup(page: Page, { lines = LINES, charsPerSecond = 25, sync = true, voiceSettings = {} } = {}) {
   await page.route(u => !['localhost', '127.0.0.1'].includes(u.hostname), route => {
     const url = new URL(route.request().url());
     if (url.hostname === 'noembed.com') return json(route, { title: 'Fake video', author_name: 'x', author_url: 'https://example.com' });
@@ -64,10 +64,10 @@ async function setup(page: Page, { lines = LINES, charsPerSecond = 25, sync = tr
     if (pathname === '/api/transcript') return json(route, { language: 'Spanish', languageCode: 'es', segments: lines });
     return json(route, pathname === '/api/config' ? { serviceWorker: false } : {});
   });
-  await page.addInitScript(({ charsPerSecond, sync }) => {
+  await page.addInitScript(({ charsPerSecond, sync, voiceSettings }) => {
     if (window !== window.top) return;
     if (!localStorage.getItem('yt-notetaker-settings')) {
-      localStorage.setItem('yt-notetaker-settings', JSON.stringify({ language: 'es', syncTranscript: sync }));
+      localStorage.setItem('yt-notetaker-settings', JSON.stringify({ language: 'es', syncTranscript: sync, ...voiceSettings }));
     }
     const w = window as any;
     w.__said = [];
@@ -85,7 +85,7 @@ async function setup(page: Page, { lines = LINES, charsPerSecond = 25, sync = tr
       getVoices: () => [{ name: 'es', lang: 'es-ES', voiceURI: 'es', localService: true }],
       addEventListener: () => {}, removeEventListener: () => {},
       speak: (u: any) => {
-        w.__said.push({ text: u.text, rate: u.rate });
+        w.__said.push({ text: u.text, rate: u.rate, lang: u.lang, pitch: u.pitch, volume: u.volume });
         current = u;
         left = u.text.length / charsPerSecond * 1000;
         last = performance.now();
@@ -97,7 +97,7 @@ async function setup(page: Page, { lines = LINES, charsPerSecond = 25, sync = tr
     w.__voice = () => ({ speaking: !!current, paused });
     w.SpeechSynthesisUtterance = class { voice: any; lang = ''; rate = 1; constructor(public text: string) {} };
     Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
-  }, { charsPerSecond, sync });
+  }, { charsPerSecond, sync, voiceSettings });
   await page.goto(`/watch?v=${VIDEO_A}`);
   await page.getByRole('tab', { name: 'Transcript' }).click();
   await panel(page).getByRole('button', { name: 'Load transcript' }).click();
@@ -112,7 +112,7 @@ const status = (page: Page): Promise<{ time: number; state: number; muted: boole
 const commands = (page: Page): Promise<string[]> => frame(page).evaluate(() => (window as any).commands);
 const player = (page: Page, func: string, ...args: unknown[]) =>
   frame(page).evaluate(([func, args]) => (window as any).player[func as string](...(args as unknown[])), [func, args] as const);
-const said = (page: Page): Promise<{ text: string; rate: number }[]> => page.evaluate(() => (window as any).__said);
+const said = (page: Page): Promise<{ text: string; rate: number; lang: string; pitch: number; volume: number }[]> => page.evaluate(() => (window as any).__said);
 const texts = async (page: Page) => (await said(page)).map(s => s.text);
 const voice = (page: Page): Promise<{ speaking: boolean; paused: boolean }> => page.evaluate(() => (window as any).__voice());
 const current = (page: Page) => panel(page).locator('[aria-current]');
@@ -158,6 +158,18 @@ test.describe('Transcript read along with the video', () => {
     await panel(page).getByTitle('Stop').click();
     await expect.poll(() => status(page)).toMatchObject({ state: 2, muted: false });
     expect(await voice(page)).toMatchObject({ speaking: false });
+  });
+
+  test('the video sets the speed and the transcript the language, and the saved ones are back without it', async ({ page }) => {
+    const voiceSettings = { voiceLanguage: 'en', voiceRate: 2, voicePitch: 1.4, voiceVolume: 0.5 };
+    await setup(page, { voiceSettings });
+    await play(page);
+    await expect.poll(() => said(page)).toEqual([{ text: LINES[0].text, rate: 1, lang: 'es-ES', pitch: 1.4, volume: 0.5 }]);
+
+    await panel(page).getByRole('switch', { name: 'Sync with video' }).click();
+    await play(page);
+    await expect.poll(async () => (await said(page))[1]).toMatchObject({ rate: 2, lang: 'en-US', pitch: 1.4, volume: 0.5 });
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('yt-notetaker-settings')!))).toMatchObject(voiceSettings);
   });
 
   test('pausing and playing works from the video and from the transcript', async ({ page }) => {
