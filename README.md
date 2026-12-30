@@ -28,10 +28,11 @@ en cada caso.
 Navegador (Angular)  ──POST /api/chat─────▶  server/index.js (Worker)   ──▶  Gemini API
                      ──GET  /api/comments─▶     ├─ GEMINI_API_KEY      ──▶  YouTube Data API v3
                      ──GET  /api/search───▶     └─ YOUTUBE_API_KEY  (solo aquí)
+                     ──GET  /api/video-info▶
 ```
 
 Las API keys **nunca** llegan al navegador: el frontend llama a `/api/chat`,
-`/api/comments` y `/api/search` en el propio servidor, que valida la petición y llama a
+`/api/comments`, `/api/search` y `/api/video-info` en el propio servidor, que valida la petición y llama a
 Gemini o a YouTube.
 
 El servidor es un Worker de Cloudflare que también entrega la app compilada. Protecciones:
@@ -59,10 +60,12 @@ Tests: `npm run test:server` (el servidor) y `npm run test:e2e` (la app, en Goog
 
 Consigue la API key en <https://aistudio.google.com/apikey>.
 
-### Comentarios y búsqueda de YouTube
+### Comentarios, información y búsqueda de YouTube
 
-La pestaña *Comments* muestra los comentarios del vídeo y el buscador del input
-principal busca vídeos, ambos usando la YouTube Data API v3. Para activarlos:
+La pestaña *Comments* muestra los comentarios del vídeo, la pestaña *Info* su descripción (con los
+enlaces y los momentos del vídeo pulsables), visitas y fecha, y el buscador del input principal busca
+vídeos, todo con la YouTube Data API v3. Los comentarios y la información se piden con un botón y no se
+guardan en el navegador. Para activarlos:
 
 1. En [Google Cloud Console](https://console.cloud.google.com/apis/library/youtube.googleapis.com)
    habilita **YouTube Data API v3** en tu proyecto.
@@ -70,7 +73,7 @@ principal busca vídeos, ambos usando la YouTube Data API v3. Para activarlos:
    la YouTube Data API v3).
 3. Añádela a `.env.local` como `YOUTUBE_API_KEY`.
 
-Cada página de comentarios o de respuestas gasta 1 unidad de la cuota diaria
+Cada página de comentarios o de respuestas y la información de un vídeo gastan 1 unidad de la cuota diaria
 gratuita de 10.000, pero **cada búsqueda gasta 100** (unas 100 búsquedas al día).
 Por eso el navegador guarda los resultados en un caché local (`localStorage`, clave
 `yt-search-cache`) indexado por los parámetros de búsqueda de la URL: volver atrás o

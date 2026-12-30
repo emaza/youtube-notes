@@ -1,4 +1,4 @@
-export const TAB_IDS = ['chat', 'notes', 'comments', 'transcript'] as const;
+export const TAB_IDS = ['chat', 'notes', 'comments', 'info', 'transcript'] as const;
 export type TabId = (typeof TAB_IDS)[number];
 
 export const WINDOW_IDS = ['left', 'right'] as const;
@@ -13,14 +13,18 @@ export interface TabWindow {
 /** Which window each tab is in: every tab is in exactly one. */
 export type TabLayout = Record<WindowId, TabWindow>;
 
+// How many tabs have been added since layouts are saved: an older one may lack them.
+const ADDED_TABS = 2;
+
 export const DEFAULT_TAB_LAYOUT: TabLayout = {
   left: { tabs: ['chat', 'notes'], active: 'notes' },
-  right: { tabs: ['comments', 'transcript'], active: 'comments' }
+  right: { tabs: ['comments', 'info', 'transcript'], active: 'comments' }
 };
 
 /**
- * The saved layout, or the default one if it isn't valid (e.g. a tab is repeated). A single missing
- * tab is one added to the app since it was saved: it goes last in its default window.
+ * The saved layout, or the default one if it isn't valid (e.g. a tab is repeated). The tabs added to
+ * the app since it was saved go in their default window, after the same tab as in the default layout
+ * or last if that one isn't there.
  */
 export function normalizeTabLayout(saved: unknown): TabLayout {
   const windows = WINDOW_IDS.map(id => (saved as Partial<TabLayout> | null | undefined)?.[id]);
@@ -31,12 +35,17 @@ export function normalizeTabLayout(saved: unknown): TabLayout {
 
   const tabs = windows.flatMap(w => w!.tabs);
   const missing = TAB_IDS.filter(id => !tabs.includes(id));
-  if (missing.length > 1 || tabs.length + missing.length !== TAB_IDS.length) return DEFAULT_TAB_LAYOUT;
+  if (missing.length > ADDED_TABS || tabs.length + missing.length !== TAB_IDS.length) return DEFAULT_TAB_LAYOUT;
 
   const [left, right] = WINDOW_IDS.map((id, i) => {
     const { tabs, active } = windows[i]!;
-    const added = missing.filter(tab => DEFAULT_TAB_LAYOUT[id].tabs.includes(tab));
-    return { tabs: [...tabs, ...added], active: active ?? added[0] ?? null };
+    const defaults = DEFAULT_TAB_LAYOUT[id].tabs;
+    const all = [...tabs];
+    for (const tab of missing.filter(tab => defaults.includes(tab))) {
+      const previous = all.indexOf(defaults[defaults.indexOf(tab) - 1]);
+      all.splice(previous < 0 ? all.length : previous + 1, 0, tab);
+    }
+    return { tabs: all, active: active ?? all[0] ?? null };
   });
   return { left, right };
 }
