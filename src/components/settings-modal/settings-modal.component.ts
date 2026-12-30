@@ -5,12 +5,13 @@ import { StorageService } from '../../services/storage.service';
 import { SpeechService, VOICE_RANGES, VoiceSetting, baseLang, voiceSetting } from '../../services/speech.service';
 import { SearchCacheService, MAX_SEARCH_CACHE_SIZE } from '../../services/search-cache.service';
 import { TranscriptStoreService } from '../../services/transcript-store.service';
+import { ConfirmationModalComponent } from '../confirmation-modal/confirmation-modal.component';
 import { APP_VERSION } from '../../utils/version';
 
 @Component({
   selector: 'app-settings-modal',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, ConfirmationModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './settings-modal.component.html'
 })
@@ -35,6 +36,9 @@ export class SettingsModalComponent {
   importData = output<File>();
   clearImportStatus = output<void>();
   installPwa = output<void>();
+
+  /** What the user wants to delete, not confirmed yet. */
+  deleting = signal<'transcripts' | 'cache' | null>(null);
 
   storageStats = signal({ kb: '0.00', mb: '0.00', bytes: 0 });
 

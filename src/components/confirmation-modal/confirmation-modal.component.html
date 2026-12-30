@@ -28,9 +28,10 @@
 
       <!-- Footer -->
       <div class="bg-gray-900/30 px-6 py-4 flex flex-col sm:flex-row-reverse gap-2 sm:gap-3">
+        <!-- A double click on the button that opened this doesn't confirm it. -->
         <button 
           type="button" 
-          (click)="confirm.emit()"
+          (click)="$event.detail > 1 || confirm.emit()"
           class="w-full sm:w-auto inline-flex justify-center items-center rounded-lg border border-transparent px-4 py-2 bg-red-600 text-base font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 focus:ring-offset-gray-900 transition-colors sm:text-sm shadow-lg shadow-red-900/20"
         >
           {{ confirmText() }}
