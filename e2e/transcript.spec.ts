@@ -185,7 +185,7 @@ test.describe('Transcript', () => {
   const editor = (page: Page) => panel(page).getByLabel('Transcript text');
   const button = (page: Page, name: string) => panel(page).getByRole('button', { name, exact: true });
   const lines = (page: Page) => panel(page).locator('[data-line]');
-  const TEXT = `0:00.000 inicio de ${VIDEO_A}\n1:23.000 segunda línea\n1:02:05.000 última línea`;
+  const TEXT = `[00:00.00] inicio de ${VIDEO_A}\n[01:23.00] segunda línea\n[62:05.00] última línea`;
 
   test('Edit changes the texts and the times, and Save keeps them', async ({ page }) => {
     await setup(page, (_url, route) => json(route, { ...transcriptOf(VIDEO_A), segments: [{ start: 1.2, text: 'uno' }, { start: 5.318, text: 'dos' }] }));
@@ -193,10 +193,10 @@ test.describe('Transcript', () => {
     await panel(page).getByText('dos').click();
     await button(page, 'Edit').click();
     await expect(editor(page)).toBeFocused();
-    await expect(editor(page)).toHaveValue('0:01.200 uno\n0:05.318 dos');
+    await expect(editor(page)).toHaveValue('[00:01.20] uno\n[00:05.32] dos');
     await expect(button(page, 'Update')).toHaveCount(0);
-    // Out of order, without time, without text, with fewer decimals or with none.
-    await editor(page).fill('0:05.318 dos\n\n  y   más\n1:02:03,5 final\n0:09.1\n0:02 UNO\n75:00\nmedio');
+    // Information, out of order, without time, without text, or without brackets and with hours.
+    await editor(page).fill('[ti:Título]\n[00:05.318]dos\n\n  y   más\n1:02:03,5 final\n[00:09.1]\n0:02 UNO\n[75:00]\nmedio');
     await button(page, 'Save').click();
 
     await expect(lines(page)).toHaveText(['UNO', 'dos y más', 'final', 'medio']);
@@ -208,7 +208,16 @@ test.describe('Transcript', () => {
     await expect(lines(page)).toHaveText(['UNO', 'dos y más', 'final', 'medio']);
     await page.getByRole('tab', { name: 'Transcript' }).click();
     await button(page, 'Edit').click();
-    await expect(editor(page)).toHaveValue('0:02.000 UNO\n0:05.318 dos y más\n1:02:03.500 final\n1:15:00.000 medio');
+    await expect(editor(page)).toHaveValue('[00:02.00] UNO\n[00:05.32] dos y más\n[62:03.50] final\n[75:00.00] medio');
+  });
+
+  test('a line repeated at several times is read as several', async ({ page }) => {
+    await setup(page);
+    await loadButton(page).click();
+    await button(page, 'Edit').click();
+    await editor(page).fill('[00:01.00][00:09.00] estribillo\n[00:05.00] [Música] estrofa');
+    await button(page, 'Save').click();
+    await expect(lines(page)).toHaveText(['estribillo', '[Música] estrofa', 'estribillo']);
   });
 
   test('everything can be copied, changed elsewhere and pasted', async ({ page, context }) => {
@@ -234,7 +243,8 @@ test.describe('Transcript', () => {
     await button(page, 'Edit').click();
     for (const [text, error] of [
       ['sin tiempos', 'Line 1 has no time.'],
-      ['0:00 bien\n0:75.2 mal', 'Line 2: "0:75.2" is not a valid time.'],
+      ['[00:00.00] bien\n[00:75.20] mal', 'Line 2: "[00:75.20]" is not a valid time.'],
+      ['0:75.2 mal', 'Line 1: "0:75.2" is not a valid time.'],
       ['1:60:00 mal', 'Line 1: "1:60:00" is not a valid time.'],
       ['', 'There is no text to save.']
     ]) {

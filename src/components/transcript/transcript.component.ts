@@ -6,7 +6,7 @@ import { StorageService } from '../../services/storage.service';
 import { VideoReadingService } from '../../services/video-reading.service';
 import { formatTime } from '../../utils/notes';
 import { rangeBlocks, rangeText } from '../../utils/speech-text';
-import { textToTranscript, transcriptToText } from '../../utils/transcript-text';
+import { lrcToTranscript, transcriptToLrc } from '../../utils/lrc';
 import { SpeechControlsComponent } from '../speech-controls/speech-controls.component';
 
 // After the user scrolls the text, it doesn't follow the reading for this long.
@@ -43,7 +43,7 @@ export class TranscriptComponent {
   loading = signal(false);
   error = signal<string | null>(null);
 
-  /** Text of the whole transcript while editing, with its times, or null. */
+  /** The whole transcript while editing, as LRC, or null. */
   edits = signal<string | null>(null);
   saving = signal(false);
   /** Why it couldn't be saved or copied. */
@@ -141,7 +141,7 @@ export class TranscriptComponent {
     this.stopReading();
     this.clearStart();
     this.error.set(null);
-    this.keepScroll(() => this.edits.set(transcriptToText(transcript.segments)));
+    this.keepScroll(() => this.edits.set(transcriptToLrc(transcript.segments)));
   }
 
   onEditInput(event: Event) {
@@ -174,11 +174,11 @@ export class TranscriptComponent {
     const transcript = this.transcript();
     const text = this.edits();
     if (!transcript || text === null || this.saving()) return;
-    if (text === transcriptToText(transcript.segments)) return this.cancelEdit();
+    if (text === transcriptToLrc(transcript.segments)) return this.cancelEdit();
 
     let edited: Transcript;
     try {
-      edited = { ...transcript, segments: textToTranscript(text), edited: true };
+      edited = { ...transcript, segments: lrcToTranscript(text), edited: true };
     } catch (e: any) {
       this.editError.set(e.message);
       return;

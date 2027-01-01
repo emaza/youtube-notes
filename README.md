@@ -92,8 +92,8 @@ de tiempo de una línea, el vídeo salta a ese momento. La obtiene el servidor i
 Python [youtube-transcript-api](https://github.com/jdepoix/youtube-transcript-api), sin API key ni gasto
 de cuota (`server/routes/transcript.js`).
 
-El lápiz abre la transcripción completa en un cuadro de texto, con una línea por frase y su tiempo delante
-(`1:23.456 texto`), para corregirla ahí o copiarla y pegarla ya corregida (`src/utils/transcript-text.ts`). Al guardar
+El lápiz abre la transcripción completa como texto en formato LRC (`[01:23.45] texto`, sin horas: los minutos siguen
+contando), para corregirla ahí o copiarla y pegarla ya corregida (`src/utils/lrc.ts`). Al guardar
 en el navegador (IndexedDB), una línea sin tiempo se une a la anterior y, si hay un tiempo mal escrito, avisa y no
 guarda nada. Actualizar pide confirmación antes de sustituir un texto editado.
 

@@ -4,7 +4,7 @@
       <div class="px-3 py-1.5 min-h-11 border-b border-gray-700/50 bg-gray-900/20 flex justify-between items-center gap-2 shrink-0">
         @if (edits() !== null) {
           <span class="min-w-0 truncate text-xs text-gray-400">Editing</span>
-          <button (click)="copyEdit()" [title]="copied() ? 'Copied!' : 'Copy everything'" aria-label="Copy" class="ml-auto shrink-0 p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-gray-600/50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+          <button (click)="copyEdit()" [title]="copied() ? 'Copied!' : 'Copy everything (LRC)'" aria-label="Copy" class="ml-auto shrink-0 p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-gray-600/50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
             @if (copied()) {
               <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-green-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
             } @else {
