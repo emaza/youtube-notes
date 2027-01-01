@@ -24,7 +24,7 @@
           <tr>
             <th scope="row">
               <div class="flex items-center gap-3">
-                <img [src]="'https://i.ytimg.com/vi/' + video.videoId + '/mqdefault.jpg'" alt="" loading="lazy" class="aspect-video w-20 shrink-0 rounded bg-black object-cover">
+                <img [attr.loading]="$index < 4 ? 'eager' : 'lazy'" [attr.fetchpriority]="$index === 0 ? 'high' : 'auto'" [src]="'https://i.ytimg.com/vi/' + video.videoId + '/mqdefault.jpg'" alt="" class="aspect-video w-20 shrink-0 rounded bg-black object-cover">
                 <div class="min-w-0">
                   <a
                     [appLink]="videoPath(video.videoId, video.type)"
@@ -74,9 +74,10 @@
       <li class="group relative flex flex-col overflow-hidden rounded-lg border border-gray-700 bg-gray-800 shadow-lg transition-colors hover:border-purple-500 focus-within:border-purple-500">
         <div class="relative aspect-video w-full shrink-0 overflow-hidden bg-black">
           <img
+            [attr.loading]="$index < 4 ? 'eager' : 'lazy'"
+            [attr.fetchpriority]="$index === 0 ? 'high' : 'auto'"
             [src]="'https://i.ytimg.com/vi/' + video.videoId + '/mqdefault.jpg'"
             alt=""
-            loading="lazy"
             class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
           >
           @if (video.type === 'short') {

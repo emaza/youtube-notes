@@ -81,10 +81,11 @@
         <!-- Thumbnail -->
         <div class="relative h-36 w-full bg-black overflow-hidden shrink-0">
           <img 
+            [attr.loading]="$index < 4 ? 'eager' : 'lazy'"
+            [attr.fetchpriority]="$index === 0 ? 'high' : 'auto'"
             [src]="'https://i.ytimg.com/vi/' + video.videoId + '/mqdefault.jpg'" 
             alt="Video Thumbnail"
             class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-            loading="lazy"
           >
           <div class="absolute inset-0 bg-gradient-to-t from-gray-900 via-transparent to-transparent opacity-60"></div>
 
