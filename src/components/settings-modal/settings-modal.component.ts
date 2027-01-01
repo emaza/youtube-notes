@@ -2,15 +2,16 @@
 import { Component, ChangeDetectionStrategy, input, output, inject, signal, computed, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { StorageService } from '../../services/storage.service';
-import { SpeechService, baseLang } from '../../services/speech.service';
+import { SpeechService, VOICE_RANGES, VoiceSetting, baseLang, voiceSetting } from '../../services/speech.service';
 import { SearchCacheService, MAX_SEARCH_CACHE_SIZE } from '../../services/search-cache.service';
 import { TranscriptStoreService } from '../../services/transcript-store.service';
+import { ConfirmationModalComponent } from '../confirmation-modal/confirmation-modal.component';
 import { APP_VERSION } from '../../utils/version';
 
 @Component({
   selector: 'app-settings-modal',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, ConfirmationModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './settings-modal.component.html'
 })
@@ -36,15 +37,29 @@ export class SettingsModalComponent {
   clearImportStatus = output<void>();
   installPwa = output<void>();
 
+  /** What the user wants to delete, not confirmed yet. */
+  deleting = signal<'transcripts' | 'cache' | null>(null);
+
   storageStats = signal({ kb: '0.00', mb: '0.00', bytes: 0 });
 
   backupTranscripts = signal(this.storageService.getAppSettings()?.backupTranscripts ?? false);
 
   /** Saved reading voice (`voiceURI`); empty means automatic. */
   voiceURI = signal(this.storageService.getAppSettings()?.voiceURI ?? '');
-  /** Browser voices that speak the configured language (first one wins on a repeated voiceURI). */
+  /** Saved reading language; empty means the one of each text. */
+  voiceLanguage = signal(this.storageService.getAppSettings()?.voiceLanguage ?? '');
+  /** Language whose voices are offered: the reading one, or else the one of the AI responses. */
+  private spokenLanguage = computed(() => this.voiceLanguage() || this.currentLanguage());
+  readonly voiceSliders: { name: VoiceSetting; label: string; step: number }[] = [
+    { name: 'voiceRate', label: 'Speed', step: 0.1 },
+    { name: 'voicePitch', label: 'Pitch', step: 0.1 },
+    { name: 'voiceVolume', label: 'Volume', step: 0.05 }
+  ];
+  readonly voiceRanges = VOICE_RANGES;
+  voiceValues = signal(this.savedVoiceValues());
+  /** Browser voices that speak the reading language (first one wins on a repeated voiceURI). */
   languageVoices = computed(() => {
-    const base = baseLang(this.currentLanguage());
+    const base = baseLang(this.spokenLanguage());
     const seen = new Set<string>();
     return this.speech.voices().filter(v => {
       if (baseLang(v.lang) !== base || seen.has(v.voiceURI)) return false;
@@ -53,7 +68,7 @@ export class SettingsModalComponent {
     });
   });
   /**
-   * The saved voice if it is listed for the configured language, else '' (automatic). The saved
+   * The saved voice if it is listed for the reading language, else '' (automatic). The saved
    * value itself is kept, as the voices may not have loaded yet.
    */
   selectedVoiceURI = computed(() => {
@@ -86,16 +101,32 @@ export class SettingsModalComponent {
     });
   }
 
-  /** Emits the new language, resetting the saved voice to automatic if it speaks another one. */
+  /** Emits the new language, also used to read unless there is one for the voice. */
   onLanguageChange(event: Event) {
     const select = event.target as HTMLSelectElement;
     this.speech.stopPreview();
-    // A saved voice only makes sense for its own language.
-    const voice = this.speech.voices().find(v => v.voiceURI === this.voiceURI());
-    if (this.voiceURI() && (!voice || baseLang(voice.lang) !== baseLang(select.value))) {
-      this.setVoice('');
-    }
+    if (!this.voiceLanguage()) this.resetVoiceUnless(select.value);
     this.languageChange.emit(select.value);
+  }
+
+  /** Saves the reading language ('' = the one of each text). */
+  onVoiceLanguageChange(event: Event) {
+    this.speech.stopPreview();
+    this.voiceLanguage.set((event.target as HTMLSelectElement).value);
+    this.storageService.saveAppSettings({ voiceLanguage: this.voiceLanguage() || undefined });
+    this.resetVoiceUnless(this.spokenLanguage());
+  }
+
+  /** Saves the speed, the pitch or the volume, used from the next reading on. */
+  onVoiceSliderInput(name: VoiceSetting, event: Event) {
+    this.speech.stopPreview();
+    this.storageService.saveAppSettings({ [name]: Number((event.target as HTMLInputElement).value) });
+    this.voiceValues.set(this.savedVoiceValues());
+  }
+
+  voiceValueLabel(name: VoiceSetting): string {
+    const value = this.voiceValues()[name];
+    return name === 'voiceVolume' ? `${Math.round(value * 100)}%` : name === 'voiceRate' ? `${value.toFixed(1)}×` : value.toFixed(1);
   }
 
   /** Saves the voice picked in the select ('' = automatic). */
@@ -107,7 +138,22 @@ export class SettingsModalComponent {
   /** Test voice button: reads a short phrase with the selected voice, or stops the running preview. */
   previewVoice() {
     if (this.previewing()) this.speech.stopPreview();
-    else this.speech.previewVoice(this.selectedVoiceURI(), this.currentLanguage());
+    else this.speech.previewVoice(this.selectedVoiceURI(), this.spokenLanguage());
+  }
+
+  /** A saved voice only makes sense for its own language: back to automatic if it isn't `language`. */
+  private resetVoiceUnless(language: string) {
+    const voice = this.speech.voices().find(v => v.voiceURI === this.voiceURI());
+    if (this.voiceURI() && (!voice || baseLang(voice.lang) !== baseLang(language))) this.setVoice('');
+  }
+
+  private savedVoiceValues(): Record<VoiceSetting, number> {
+    const settings = this.storageService.getAppSettings();
+    return {
+      voiceRate: voiceSetting(settings, 'voiceRate'),
+      voicePitch: voiceSetting(settings, 'voicePitch'),
+      voiceVolume: voiceSetting(settings, 'voiceVolume')
+    };
   }
 
   /** Updates and persists the reading voice; '' removes it from the settings. */

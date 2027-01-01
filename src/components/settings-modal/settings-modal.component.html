@@ -24,67 +24,9 @@
       </div>
 
       <div class="p-6 space-y-4 min-h-0 overflow-y-auto custom-scrollbar">
-        <!-- Language Selector -->
-         <div class="mb-4">
-          <label for="language" class="block text-sm font-medium text-gray-400 mb-2">AI Response Language</label>
-          <div class="relative">
-            <select 
-              id="language"
-              (change)="onLanguageChange($event)"
-              class="block w-full bg-gray-700 border border-gray-600 text-white py-2 px-3 pr-8 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 appearance-none transition-colors"
-            >
-              @for (lang of availableLanguages(); track lang.code) {
-                <option [value]="lang.code" [selected]="lang.code === currentLanguage()">{{ lang.name }}</option>
-              }
-            </select>
-            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-400">
-              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-              </svg>
-            </div>
-          </div>
-          <p class="mt-1 text-xs text-gray-500">Changes apply immediately to new messages.</p>
-        </div>
-
-        <!-- Reading Voice -->
-        <div class="mb-4">
-          <label for="voice" class="block text-sm font-medium text-gray-400 mb-2">Reading voice</label>
-          <div class="flex items-center gap-2">
-            <div class="relative flex-1 min-w-0">
-              <select
-                id="voice"
-                (change)="onVoiceChange($event)"
-                [disabled]="languageVoices().length === 0"
-                class="block w-full bg-gray-700 border border-gray-600 text-white py-2 px-3 pr-8 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 appearance-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <option value="" [selected]="!selectedVoiceURI()">Automatic</option>
-                @for (voice of languageVoices(); track $index) {
-                  <option [value]="voice.voiceURI" [selected]="voice.voiceURI === selectedVoiceURI()">{{ voiceLabel(voice) }}</option>
-                }
-              </select>
-              <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-400">
-                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                </svg>
-              </div>
-            </div>
-            <button
-              type="button"
-              (click)="previewVoice()"
-              [disabled]="languageVoices().length === 0"
-              class="bg-gray-700 hover:bg-gray-600 border border-gray-600 text-gray-200 px-3 py-2 rounded-lg text-sm transition-colors whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {{ previewing() ? 'Stop' : 'Test voice' }}
-            </button>
-          </div>
-          @if (languageVoices().length === 0) {
-            <p class="mt-1 text-xs text-gray-500">Your browser has no voices available for this language.</p>
-          }
-        </div>
-
         <!-- Install App Button (Conditional) -->
         @if (canInstall()) {
-           <div class="mb-4">
+           <div>
             <button 
               (click)="installPwa.emit()"
               class="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold px-4 py-3 rounded-lg transition-all shadow-lg shadow-purple-900/30"
@@ -98,109 +40,225 @@
            </div>
         }
 
-        <!-- Search Cache -->
-        <div class="border-t border-gray-700 pt-4">
-          <label for="searchCacheSize" class="block text-sm font-medium text-gray-400 mb-2">Cached searches</label>
-          <div class="flex items-center gap-2">
-            <input
-              id="searchCacheSize"
-              type="number"
-              min="0"
-              [max]="maxSearchCacheSize"
-              [value]="searchCache.maxSearches()"
-              (change)="onSearchCacheSizeChange($event)"
-              class="w-24 bg-gray-700 border border-gray-600 text-white py-2 px-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition-colors"
-            >
+        <section aria-labelledby="settings-ai" class="space-y-4 rounded-lg border border-gray-700 bg-gray-900/30 p-4">
+          <h4 id="settings-ai" class="text-xs font-bold uppercase tracking-wider text-purple-300">AI</h4>
+
+          <!-- Language Selector -->
+          <div>
+            <label for="language" class="block text-sm font-medium text-gray-400 mb-2">AI Response Language</label>
+            <div class="relative">
+              <select 
+                id="language"
+                (change)="onLanguageChange($event)"
+                class="block w-full bg-gray-700 border border-gray-600 text-white py-2 px-3 pr-8 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 appearance-none transition-colors"
+              >
+                @for (lang of availableLanguages(); track lang.code) {
+                  <option [value]="lang.code" [selected]="lang.code === currentLanguage()">{{ lang.name }}</option>
+                }
+              </select>
+              <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-400">
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                </svg>
+              </div>
+            </div>
+            <p class="mt-1 text-xs text-gray-500">Changes apply immediately to new messages.</p>
+          </div>
+        </section>
+
+        <section aria-labelledby="settings-audio" class="space-y-4 rounded-lg border border-gray-700 bg-gray-900/30 p-4">
+          <h4 id="settings-audio" class="text-xs font-bold uppercase tracking-wider text-purple-300">Audio</h4>
+
+          <!-- Reading Voice -->
+          <div>
+            <label for="voice" class="block text-sm font-medium text-gray-400 mb-2">Reading voice</label>
+            <div class="flex items-center gap-2">
+              <div class="relative flex-1 min-w-0">
+                <select
+                  id="voice"
+                  (change)="onVoiceChange($event)"
+                  [disabled]="languageVoices().length === 0"
+                  class="block w-full bg-gray-700 border border-gray-600 text-white py-2 px-3 pr-8 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 appearance-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <option value="" [selected]="!selectedVoiceURI()">Automatic</option>
+                  @for (voice of languageVoices(); track $index) {
+                    <option [value]="voice.voiceURI" [selected]="voice.voiceURI === selectedVoiceURI()">{{ voiceLabel(voice) }}</option>
+                  }
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-400">
+                  <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                  </svg>
+                </div>
+              </div>
+              <button
+                type="button"
+                (click)="previewVoice()"
+                [disabled]="languageVoices().length === 0"
+                class="bg-gray-700 hover:bg-gray-600 border border-gray-600 text-gray-200 px-3 py-2 rounded-lg text-sm transition-colors whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {{ previewing() ? 'Stop' : 'Test voice' }}
+              </button>
+            </div>
+            @if (languageVoices().length === 0) {
+              <p class="mt-1 text-xs text-gray-500">Your browser has no voices available for this language.</p>
+            }
+
+            <label for="voiceLanguage" class="block text-sm font-medium text-gray-400 mt-4 mb-2">Voice language</label>
+            <div class="relative">
+              <select
+                id="voiceLanguage"
+                (change)="onVoiceLanguageChange($event)"
+                class="block w-full bg-gray-700 border border-gray-600 text-white py-2 px-3 pr-8 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 appearance-none transition-colors"
+              >
+                <option value="" [selected]="!voiceLanguage()">Same as the text</option>
+                @for (lang of availableLanguages(); track lang.code) {
+                  <option [value]="lang.code" [selected]="lang.code === voiceLanguage()">{{ lang.name }}</option>
+                }
+              </select>
+              <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-400">
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                </svg>
+              </div>
+            </div>
+            <p class="mt-1 text-xs text-gray-500">"Same as the text" reads notes and chat in the AI response language, and transcripts in their own.</p>
+
+            @for (slider of voiceSliders; track slider.name) {
+              <div class="mt-4">
+                <div class="flex justify-between items-center text-sm mb-1">
+                  <label [for]="slider.name" class="font-medium text-gray-400">{{ slider.label }}</label>
+                  <span class="font-mono text-gray-200" aria-hidden="true">{{ voiceValueLabel(slider.name) }}</span>
+                </div>
+                <input
+                  type="range"
+                  [id]="slider.name"
+                  [min]="voiceRanges[slider.name].min"
+                  [max]="voiceRanges[slider.name].max"
+                  [step]="slider.step"
+                  [value]="voiceValues()[slider.name]"
+                  [attr.aria-valuetext]="voiceValueLabel(slider.name)"
+                  (input)="onVoiceSliderInput(slider.name, $event)"
+                  class="block w-full accent-purple-500 cursor-pointer"
+                >
+              </div>
+            }
+            <p class="mt-2 text-xs text-gray-500">Used from the next reading on. With "Sync with video", the video sets the speed and the transcript sets the language.</p>
+          </div>
+        </section>
+
+        <section aria-labelledby="settings-search" class="space-y-4 rounded-lg border border-gray-700 bg-gray-900/30 p-4">
+          <h4 id="settings-search" class="text-xs font-bold uppercase tracking-wider text-purple-300">Search</h4>
+
+          <!-- Search Cache -->
+          <div>
+            <label for="searchCacheSize" class="block text-sm font-medium text-gray-400 mb-2">Cached searches</label>
+            <div class="flex items-center gap-2">
+              <input
+                id="searchCacheSize"
+                type="number"
+                min="0"
+                [max]="maxSearchCacheSize"
+                [value]="searchCache.maxSearches()"
+                (change)="onSearchCacheSizeChange($event)"
+                class="w-24 bg-gray-700 border border-gray-600 text-white py-2 px-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition-colors"
+              >
+              <button
+                (click)="deleting.set('cache')"
+                [disabled]="searchCache.count() === 0"
+                class="flex-1 bg-gray-700 hover:bg-gray-600 border border-gray-600 text-gray-200 px-3 py-2 rounded-lg text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Clear search cache ({{ searchCache.count() }})
+              </button>
+            </div>
+            <p class="mt-1 text-xs text-gray-500">Recent searches kept on this device so going back or reloading doesn't spend YouTube API quota. 0 disables the cache.</p>
+          </div>
+        </section>
+
+        <section aria-labelledby="settings-data" class="space-y-4 rounded-lg border border-gray-700 bg-gray-900/30 p-4">
+          <h4 id="settings-data" class="text-xs font-bold uppercase tracking-wider text-purple-300">Saved data</h4>
+
+          <!-- Saved Transcripts -->
+          <div data-testid="saved-transcripts">
+            <div class="flex justify-between items-center gap-2 text-sm mb-2">
+              <span class="font-medium text-gray-400">Saved transcripts</span>
+              <span class="font-mono text-gray-200 font-bold">{{ transcripts.usage().count }} ({{ transcripts.usage().bytes / 1024 | number: '1.0-1' }} KB)</span>
+            </div>
             <button
-              (click)="clearSearchCache()"
-              [disabled]="searchCache.count() === 0"
-              class="flex-1 bg-gray-700 hover:bg-gray-600 border border-gray-600 text-gray-200 px-3 py-2 rounded-lg text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              (click)="deleting.set('transcripts')"
+              [disabled]="transcripts.usage().count === 0"
+              class="w-full bg-gray-700 hover:bg-gray-600 border border-gray-600 text-gray-200 px-3 py-2 rounded-lg text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Clear search cache ({{ searchCache.count() }})
+              Delete saved transcripts
             </button>
-          </div>
-          <p class="mt-1 text-xs text-gray-500">Recent searches kept on this device so going back or reloading doesn't spend YouTube API quota. 0 disables the cache.</p>
-        </div>
-
-        <!-- Saved Transcripts -->
-        <div class="border-t border-gray-700 pt-4" data-testid="saved-transcripts">
-          <div class="flex justify-between items-center gap-2 text-sm mb-2">
-            <span class="font-medium text-gray-400">Saved transcripts</span>
-            <span class="font-mono text-gray-200 font-bold">{{ transcripts.usage().count }} ({{ transcripts.usage().bytes / 1024 | number: '1.0-1' }} KB)</span>
-          </div>
-          <button
-            (click)="transcripts.clear()"
-            [disabled]="transcripts.usage().count === 0"
-            class="w-full bg-gray-700 hover:bg-gray-600 border border-gray-600 text-gray-200 px-3 py-2 rounded-lg text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Delete saved transcripts
-          </button>
-          <p class="mt-1 text-xs text-gray-500">Loaded transcripts are kept in this browser (IndexedDB), apart from Local Storage. They are only included in backups if you check it below.</p>
-        </div>
-
-        <div class="border-t border-gray-700 pt-4">
-          <p class="text-sm text-gray-400 mb-4">Manage your saved data.</p>
-
-          <label class="flex items-center gap-2 mb-3 text-sm text-gray-200 cursor-pointer">
-            <input
-              type="checkbox"
-              [checked]="backupTranscripts()"
-              (change)="onBackupTranscriptsChange($event)"
-              class="h-4 w-4 accent-purple-500 cursor-pointer"
-            >
-            Include transcripts when exporting
-          </label>
-
-          <div class="space-y-3">
-            <button 
-              (click)="exportData.emit()"
-              class="w-full flex items-center justify-center gap-2 bg-gray-700 hover:bg-gray-600 border border-gray-600 text-gray-200 px-4 py-3 rounded-lg transition-colors group"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-purple-400 group-hover:text-purple-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
-              Export Backup
-            </button>
-
-            <button 
-              (click)="triggerImport.emit()"
-              class="w-full flex items-center justify-center gap-2 bg-gray-700 hover:bg-gray-600 border border-gray-600 text-gray-200 px-4 py-3 rounded-lg transition-colors group"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-blue-400 group-hover:text-blue-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-              </svg>
-              Import Backup
-            </button>
+            <p class="mt-1 text-xs text-gray-500">Loaded transcripts are kept in this browser (IndexedDB), apart from Local Storage. They are only included in backups if you check it below.</p>
           </div>
 
-          <!-- Storage Info -->
-          <div class="mt-4 bg-gray-900/30 rounded-lg p-3 border border-gray-700/50">
-            <div class="flex justify-between items-center text-sm mb-1">
-              <span class="text-gray-400">Local Storage Usage</span>
-              <span class="font-mono text-gray-200 font-bold">{{ storageStats().kb }} KB</span>
+          <!-- Backup -->
+          <div class="border-t border-gray-700/50 pt-4">
+            <p class="text-sm font-medium text-gray-400 mb-3">Backup</p>
+
+            <label class="flex items-center gap-2 mb-3 text-sm text-gray-200 cursor-pointer">
+              <input
+                type="checkbox"
+                [checked]="backupTranscripts()"
+                (change)="onBackupTranscriptsChange($event)"
+                class="h-4 w-4 accent-purple-500 cursor-pointer"
+              >
+              Include transcripts when exporting
+            </label>
+
+            <div class="space-y-3">
+              <button 
+                (click)="exportData.emit()"
+                class="w-full flex items-center justify-center gap-2 bg-gray-700 hover:bg-gray-600 border border-gray-600 text-gray-200 px-4 py-3 rounded-lg transition-colors group"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-purple-400 group-hover:text-purple-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                Export Backup
+              </button>
+
+              <button 
+                (click)="triggerImport.emit()"
+                class="w-full flex items-center justify-center gap-2 bg-gray-700 hover:bg-gray-600 border border-gray-600 text-gray-200 px-4 py-3 rounded-lg transition-colors group"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-blue-400 group-hover:text-blue-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+                Import Backup
+              </button>
             </div>
 
-            @if (storageStats().bytes > 1048576) { <!-- Show warning if > 1MB (1024*1024 bytes) -->
-              <div class="flex items-start gap-1.5 mt-2 text-xs text-yellow-500/90">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor">
-                  <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd" />
-                </svg>
-                <p>Browser storage limits are usually around 5MB (approx. 5000 KB). If you exceed this, importing may fail.</p>
+            <!-- Storage Info -->
+            <div class="mt-4 bg-gray-900/30 rounded-lg p-3 border border-gray-700/50">
+              <div class="flex justify-between items-center text-sm mb-1">
+                <span class="text-gray-400">Local Storage Usage</span>
+                <span class="font-mono text-gray-200 font-bold">{{ storageStats().kb }} KB</span>
+              </div>
+
+              @if (storageStats().bytes > 1048576) { <!-- Show warning if > 1MB (1024*1024 bytes) -->
+                <div class="flex items-start gap-1.5 mt-2 text-xs text-yellow-500/90">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd" />
+                  </svg>
+                  <p>Browser storage limits are usually around 5MB (approx. 5000 KB). If you exceed this, importing may fail.</p>
+                </div>
+              }
+            </div>
+
+            @if (importStatusMessage()) {
+              <div class="mt-4 p-3 rounded-lg bg-green-900/20 border border-green-700 text-green-200 text-sm flex justify-between items-start gap-2 animate-fade-in shadow-inner">
+                <span>{{ importStatusMessage() }}</span>
+                <button (click)="clearImportStatus.emit()" class="text-green-400 hover:text-white transition-colors shrink-0">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+                  </svg>
+                </button>
               </div>
             }
           </div>
-
-          @if (importStatusMessage()) {
-            <div class="mt-4 p-3 rounded-lg bg-green-900/20 border border-green-700 text-green-200 text-sm flex justify-between items-start gap-2 animate-fade-in shadow-inner">
-              <span>{{ importStatusMessage() }}</span>
-              <button (click)="clearImportStatus.emit()" class="text-green-400 hover:text-white transition-colors shrink-0">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                  <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
-                </svg>
-              </button>
-            </div>
-          }
-        </div>
+        </section>
 
         <input type="file" id="importFile" (change)="onFileSelected($event)" accept=".json" hidden>
       </div>
@@ -211,3 +269,21 @@
     </div>
   </div>
 }
+
+<!-- After the panel, to be over it. -->
+<app-confirmation-modal
+  [isOpen]="deleting() === 'transcripts'"
+  title="Delete Saved Transcripts"
+  message="Are you sure you want to delete the saved transcripts of all your videos? This action cannot be undone, and YouTube may not give them again."
+  confirmText="Delete"
+  (confirm)="deleting.set(null); transcripts.clear()"
+  (cancel)="deleting.set(null)"
+></app-confirmation-modal>
+<app-confirmation-modal
+  [isOpen]="deleting() === 'cache'"
+  title="Clear Search Cache"
+  message="Are you sure you want to clear the cached searches? Repeating one will spend YouTube API quota again."
+  confirmText="Clear"
+  (confirm)="deleting.set(null); clearSearchCache()"
+  (cancel)="deleting.set(null)"
+></app-confirmation-modal>
