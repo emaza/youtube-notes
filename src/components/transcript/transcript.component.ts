@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, input, output, signal, computed, effect, inject, untracked, viewChild, DestroyRef, ElementRef } from '@angular/core';
+import { Component, ChangeDetectionStrategy, input, output, signal, computed, effect, inject, untracked, viewChild, DestroyRef, ElementRef, Injector, afterNextRender } from '@angular/core';
 import { YouTubeTranscriptService, Transcript } from '../../services/youtube-transcript.service';
 import { TranscriptStoreService } from '../../services/transcript-store.service';
 import { SpeechService, baseLang } from '../../services/speech.service';
@@ -24,6 +24,7 @@ export class TranscriptComponent {
   private speech = inject(SpeechService);
   private storage = inject(StorageService);
   private reading = inject(VideoReadingService);
+  private injector = inject(Injector);
   private scroller = viewChild<ElementRef<HTMLElement>>('scroller');
   private list = viewChild<ElementRef<HTMLElement>>('list');
 
@@ -39,6 +40,14 @@ export class TranscriptComponent {
   checking = signal(false);
   loading = signal(false);
   error = signal<string | null>(null);
+
+  /** Text of each line while editing, or null. */
+  edits = signal<string[] | null>(null);
+  saving = signal(false);
+  saveFailed = signal(false);
+  canSave = computed(() => !this.saving() && !!this.edits()?.some(text => text.trim()));
+  /** Asking before replacing an edited transcript. */
+  confirmingUpdate = signal(false);
 
   readonly canRead = this.speech.supported;
   /** Play starts the video and the reading together. */
@@ -123,10 +132,76 @@ export class TranscriptComponent {
     if (this.passage()) this.speech.clearStartPoint();
   }
 
+  startEdit() {
+    const transcript = this.transcript();
+    if (!transcript || this.loading()) return;
+    this.stopReading();
+    this.clearStart();
+    this.error.set(null);
+    this.edits.set(transcript.segments.map(s => s.text));
+    afterNextRender(() => this.focusFirstVisible(), { injector: this.injector });
+  }
+
+  onEditInput(event: Event, index: number) {
+    const text = (event.target as HTMLTextAreaElement).value;
+    const edits = this.edits()!.map((old, i) => i === index ? text : old);
+    this.edits.set(edits);
+    this.store.setDraft(this.videoId(), edits);
+  }
+
+  cancelEdit() {
+    if (this.saving()) return;
+    this.store.setDraft(this.videoId(), null);
+    this.closeEdit();
+  }
+
+  /** Each line keeps its time; the ones left empty are removed. */
+  async saveEdit() {
+    const transcript = this.transcript();
+    const edits = this.edits();
+    if (!transcript || !edits || !this.canSave()) return;
+    if (transcript.segments.every((s, i) => s.text === edits[i])) return this.cancelEdit();
+
+    const id = this.requestId;
+    const videoId = this.videoId();
+    const segments = transcript.segments
+      .map((s, i) => ({ ...s, text: edits[i].replace(/\s+/g, ' ').trim() }))
+      .filter(s => s.text);
+    const edited = { ...transcript, segments, edited: true };
+    this.saving.set(true);
+    this.saveFailed.set(false);
+    const saved = await this.store.save(videoId, edited);
+    if (saved) this.store.setDraft(videoId, null);
+    if (id !== this.requestId) return;
+    this.saving.set(false);
+    this.saveFailed.set(!saved);
+    if (saved) this.show(edited);
+  }
+
+  private closeEdit() {
+    this.edits.set(null);
+    this.saving.set(false);
+    this.saveFailed.set(false);
+  }
+
+  /** Keeps the text where it was when the edit starts. */
+  private focusFirstVisible() {
+    const top = this.scroller()?.nativeElement.getBoundingClientRect().top ?? 0;
+    const editors = [...this.list()?.nativeElement.querySelectorAll('textarea') ?? []];
+    editors.find(editor => editor.getBoundingClientRect().top >= top)?.focus({ preventScroll: true });
+  }
+
+  /** What the user has edited is not replaced without asking. */
+  update() {
+    if (this.transcript()?.edited) this.confirmingUpdate.set(true);
+    else this.load();
+  }
+
   /** Gets it from YouTube and saves it. The one shown, if any, stays until the new one arrives. */
   async load() {
     const id = ++this.requestId;
     const videoId = this.videoId();
+    this.confirmingUpdate.set(false);
     this.loading.set(true);
     this.error.set(null);
     try {
@@ -150,11 +225,15 @@ export class TranscriptComponent {
     const saved = await this.store.get(videoId);
     if (id !== this.requestId) return;
     this.show(saved);
+    const draft = this.store.getDraft(videoId);
+    if (saved && draft?.length === saved.segments.length) this.edits.set(draft);
     this.checking.set(false);
   }
 
   private show(transcript: Transcript | null) {
     this.stopReading();
+    this.closeEdit();
+    this.confirmingUpdate.set(false);
     this.transcript.set(transcript);
   }
 

@@ -92,6 +92,9 @@ de tiempo de una línea, el vídeo salta a ese momento. La obtiene el servidor i
 Python [youtube-transcript-api](https://github.com/jdepoix/youtube-transcript-api), sin API key ni gasto
 de cuota (`server/routes/transcript.js`).
 
+*Edit* permite corregir el texto línea a línea y *Save* lo guarda en el navegador (IndexedDB). Cada línea conserva
+su tiempo y las que se dejan vacías se eliminan. *Update* pide confirmación antes de sustituir un texto editado.
+
 El altavoz la lee en voz alta con una voz de su idioma: desde el principio, desde la palabra en
 la que hagas clic o solo el texto seleccionado.
 

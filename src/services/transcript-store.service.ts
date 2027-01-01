@@ -27,7 +27,25 @@ export class TranscriptStoreService {
   /** Changes when a backup is restored, so the open video can show its transcript. */
   readonly restored = signal(0);
 
+  /** Unsaved text of the lines being edited, by video, so changing video doesn't lose it. */
+  private drafts = new Map<string, string[]>();
+
   private db: Promise<IDBDatabase> | null = null;
+
+  constructor() {
+    window.addEventListener('beforeunload', event => {
+      if (this.drafts.size) event.preventDefault();
+    });
+  }
+
+  getDraft(videoId: string): string[] | null {
+    return this.drafts.get(videoId) ?? null;
+  }
+
+  setDraft(videoId: string, texts: string[] | null) {
+    if (texts) this.drafts.set(videoId, texts);
+    else this.drafts.delete(videoId);
+  }
 
   async get(videoId: string): Promise<Transcript | null> {
     try {
@@ -39,8 +57,9 @@ export class TranscriptStoreService {
     }
   }
 
-  async save(videoId: string, transcript: Transcript) {
-    await this.write(store => store.put(toSaved(videoId, transcript)));
+  /** Returns whether it could be saved. */
+  save(videoId: string, transcript: Transcript): Promise<boolean> {
+    return this.write(store => store.put(toSaved(videoId, transcript)));
   }
 
   /** All of them by video id, for a backup. Unlike the rest, it fails if they can't be read. */
@@ -65,16 +84,19 @@ export class TranscriptStoreService {
       transaction.oncomplete = () => resolve();
       transaction.onerror = transaction.onabort = () => reject(transaction.error);
     });
+    for (const [videoId] of entries) this.drafts.delete(videoId);
     this.restored.update(n => n + 1);
     await this.refreshUsage();
     return entries.length;
   }
 
   delete(videoId: string) {
+    this.drafts.delete(videoId);
     return this.write(store => store.delete(videoId));
   }
 
   clear() {
+    this.drafts.clear();
     return this.write(store => store.clear());
   }
 
@@ -100,13 +122,16 @@ export class TranscriptStoreService {
     }
   }
 
-  private async write(action: (store: IDBObjectStore) => IDBRequest) {
+  private async write(action: (store: IDBObjectStore) => IDBRequest): Promise<boolean> {
+    let done = true;
     try {
       await this.run('readwrite', action);
     } catch (e) {
       console.warn('Could not change the saved transcripts', e);
+      done = false;
     }
     await this.refreshUsage();
+    return done;
   }
 
   /** Resolves once the transaction is complete, so what was written is really saved. */

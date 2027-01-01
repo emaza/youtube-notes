@@ -2,36 +2,64 @@
   @if (transcript(); as t) {
     @if (t.segments.length) {
       <div class="px-3 py-1.5 min-h-11 border-b border-gray-700/50 bg-gray-900/20 flex justify-between items-center gap-2 shrink-0">
-        <app-speech-controls [owner]="this" [text]="allText()" plain [language]="speechLanguage()" [passage]="passage()" [reader]="sync() ? readWithVideo : null" (clearStart)="clearStart()" />
-        @if (canRead) {
+        @if (edits()) {
+          <span class="min-w-0 truncate text-xs text-gray-400" title="Empty lines are removed when saving">Editing<span class="hidden @sm:inline">. Empty lines are removed</span></span>
+          <button (click)="cancelEdit()" [disabled]="saving()" class="ml-auto shrink-0 text-xs px-2 py-1 rounded text-gray-400 hover:text-white hover:bg-gray-700/70 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">Cancel</button>
           <button
-            type="button"
-            role="switch"
-            [attr.aria-checked]="sync()"
-            aria-label="Sync with video"
-            (click)="toggleSync()"
-            title="Sync with video: Play starts the muted video and the reading together"
-            class="shrink-0 flex items-center gap-1.5 text-xs rounded px-1 py-1 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500"
-            [class]="sync() ? 'text-green-400' : 'text-gray-400'"
-          >
-            <span class="relative h-4 w-7 rounded-full transition-colors" [class]="sync() ? 'bg-green-600' : 'bg-gray-600'" aria-hidden="true">
-              <span class="absolute top-0.5 left-0.5 h-3 w-3 rounded-full bg-white transition-transform" [class.translate-x-3]="sync()"></span>
-            </span>
-            <span class="hidden @sm:inline">Sync with video</span>
-            <span class="@sm:hidden">Sync</span>
-          </button>
+            (click)="saveEdit()"
+            [disabled]="!canSave()"
+            title="Ctrl/Cmd + Enter"
+            class="shrink-0 text-xs font-medium px-3 py-1 rounded bg-green-700 text-white hover:bg-green-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >Save</button>
+        } @else if (confirmingUpdate()) {
+          <p role="alert" class="min-w-0 text-xs text-gray-300">Updating replaces your edits with the text from YouTube.</p>
+          <button (click)="confirmingUpdate.set(false)" class="ml-auto shrink-0 text-xs px-2 py-1 rounded text-gray-400 hover:text-white hover:bg-gray-700/70 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">Cancel</button>
+          <!-- A double click on Update doesn't confirm it. -->
+          <button
+            (click)="$event.detail > 1 || load()"
+            class="shrink-0 text-xs font-medium px-3 py-1 rounded bg-red-600 text-white hover:bg-red-700 transition-colors"
+          >Replace</button>
+        } @else {
+          <app-speech-controls [owner]="this" [text]="allText()" plain [language]="speechLanguage()" [passage]="passage()" [reader]="sync() ? readWithVideo : null" (clearStart)="clearStart()" />
+          @if (canRead) {
+            <button
+              type="button"
+              role="switch"
+              [attr.aria-checked]="sync()"
+              aria-label="Sync with video"
+              (click)="toggleSync()"
+              title="Sync with video: Play starts the muted video and the reading together"
+              class="shrink-0 flex items-center gap-1.5 text-xs rounded px-1 py-1 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500"
+              [class]="sync() ? 'text-green-400' : 'text-gray-400'"
+            >
+              <span class="relative h-4 w-7 rounded-full transition-colors" [class]="sync() ? 'bg-green-600' : 'bg-gray-600'" aria-hidden="true">
+                <span class="absolute top-0.5 left-0.5 h-3 w-3 rounded-full bg-white transition-transform" [class.translate-x-3]="sync()"></span>
+              </span>
+              <span class="hidden @sm:inline">Sync with video</span>
+              <span class="@sm:hidden">Sync</span>
+            </button>
+          }
+          <span class="ml-auto min-w-0 truncate text-xs text-gray-400" [title]="t.language">{{ t.language }}{{ t.edited ? ' · edited' : '' }}</span>
+          <button
+            (click)="startEdit()"
+            [disabled]="loading()"
+            title="Edit the text"
+            class="shrink-0 text-xs px-2 py-1 rounded text-gray-400 hover:text-white hover:bg-gray-700/70 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >Edit</button>
+          <button
+            (click)="update()"
+            [disabled]="loading()"
+            title="Get it from YouTube again, in the settings language if available"
+            class="shrink-0 text-xs px-2 py-1 rounded text-gray-400 hover:text-white hover:bg-gray-700/70 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >{{ loading() ? 'Updating...' : 'Update' }}</button>
         }
-        <span class="ml-auto min-w-0 truncate text-xs text-gray-400" [title]="t.language">{{ t.language }}</span>
-        <button
-          (click)="load()"
-          [disabled]="loading()"
-          title="Get it from YouTube again, in the settings language if available"
-          class="shrink-0 text-xs px-2 py-1 rounded text-gray-400 hover:text-white hover:bg-gray-700/70 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-        >{{ loading() ? 'Updating...' : 'Update' }}</button>
       </div>
     }
   }
 
+  @if (saveFailed()) {
+    <p role="alert" class="shrink-0 px-4 py-2 text-xs text-red-400">Your changes could not be saved. The browser storage may be full or blocked.</p>
+  }
   <div #scroller (wheel)="onUserScroll()" (touchmove)="onUserScroll()" class="flex-grow overflow-y-auto custom-scrollbar min-h-0 p-4">
     @if (error()) {
       <div class="text-sm text-red-400 text-center space-y-3" [class]="transcript() ? 'pb-4' : 'py-8'">
@@ -41,7 +69,7 @@
     }
     @if (transcript(); as t) {
       <!-- A click on the text marks where to start reading; only the times move the video. -->
-      <div #list data-speech-text>
+      <div #list [attr.data-speech-text]="edits() ? null : ''">
         @for (segment of t.segments; track $index) {
           <div class="flex items-baseline gap-3 py-1 -mx-2 px-2 rounded transition-colors" [class.bg-green-500/15]="currentLine() === $index" [attr.aria-current]="currentLine() === $index || null">
             <button
@@ -50,7 +78,25 @@
               [title]="'Go to ' + formatTime(segment.start)"
               class="shrink-0 px-1.5 py-0.5 rounded text-xs bg-green-500/15 text-green-400 hover:bg-green-500/30 transition-colors tabular-nums font-medium cursor-pointer"
             >{{ formatTime(segment.start) }}</button>
-            <p data-line class="min-w-0 text-sm text-gray-300 break-words select-text">{{ segment.text }}</p>
+            @if (edits(); as texts) {
+              <!-- The hidden text gives the editor its height. -->
+              <div class="grid min-w-0 flex-1 text-sm">
+                <p aria-hidden="true" class="invisible col-start-1 row-start-1 min-w-0 whitespace-pre-wrap break-words">{{ texts[$index] }}&#8203;</p>
+                <textarea
+                  rows="1"
+                  [value]="texts[$index]"
+                  [readOnly]="saving()"
+                  (input)="onEditInput($event, $index)"
+                  (keydown.enter)="$event.preventDefault()"
+                  (keydown.control.enter)="saveEdit()"
+                  (keydown.meta.enter)="saveEdit()"
+                  [attr.aria-label]="'Text at ' + formatTime(segment.start)"
+                  class="col-start-1 row-start-1 block h-full w-full min-w-0 resize-none overflow-hidden rounded bg-gray-900/60 p-0 text-gray-200 outline-none ring-4 ring-gray-900/60 focus:ring-green-500/40 selection:bg-green-500/30"
+                ></textarea>
+              </div>
+            } @else {
+              <p data-line class="min-w-0 text-sm text-gray-300 break-words select-text">{{ segment.text }}</p>
+            }
           </div>
         } @empty {
           <p class="text-sm text-gray-400 text-center py-8">This video has no transcript.</p>

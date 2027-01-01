@@ -182,6 +182,85 @@ test.describe('Transcript', () => {
     expect(await spoken(page)).toEqual([]);
   });
 
+  const editor = (page: Page, time: string) => panel(page).getByLabel(`Text at ${time}`, { exact: true });
+  const button = (page: Page, name: string) => panel(page).getByRole('button', { name, exact: true });
+
+  test('Edit changes the text and Save keeps it, with its times', async ({ page }) => {
+    await setup(page);
+    await loadButton(page).click();
+    await panel(page).getByText('segunda línea').click({ position: { x: 5, y: 8 } });
+    await button(page, 'Edit').click();
+    await expect(editor(page, '0:00')).toBeFocused();
+    await expect(button(page, 'Update')).toHaveCount(0);
+    await editor(page, '0:00').fill('  hola\n mundo ');
+    await editor(page, '1:23').fill(' ');
+    await button(page, 'Save').click();
+
+    const lines = panel(page).locator('[data-line]');
+    await expect(lines).toHaveText(['hola mundo', 'última línea']);
+    await expect(panel(page).getByText('Spanish (auto-generated) · edited')).toBeVisible();
+    await expect(panel(page).locator('[data-speech-text]').getByRole('button')).toHaveText(['0:00', '1:02:05']);
+    expect((await read(page)).map(s => s.text)).toEqual(['hola mundo última línea']);
+
+    await page.reload();
+    await expect(lines).toHaveText(['hola mundo', 'última línea']);
+  });
+
+  test('editing stops the reading; Cancel discards, and an empty text cannot be saved', async ({ page }) => {
+    await setup(page);
+    await loadButton(page).click();
+    await panel(page).getByTitle('Play', { exact: true }).click();
+    await expect.poll(() => spoken(page)).not.toEqual([]);
+    await button(page, 'Edit').click();
+    expect(await spoken(page)).toEqual([]);
+    for (const time of ['0:00', '1:23', '1:02:05']) await editor(page, time).fill('');
+    await expect(button(page, 'Save')).toBeDisabled();
+    await button(page, 'Cancel').click();
+    await expect(panel(page).locator('[data-line]')).toHaveText([`inicio de ${VIDEO_A}`, 'segunda línea', 'última línea']);
+    await expect(panel(page).getByText('edited')).toHaveCount(0);
+  });
+
+  test('an unsaved edit is still there after changing video', async ({ page }) => {
+    await setup(page);
+    await loadButton(page).click();
+    await button(page, 'Edit').click();
+    await editor(page, '1:23').fill('a medias');
+    await switchToVideo(page, VIDEO_B);
+    await expect(loadButton(page)).toBeVisible();
+    await switchToVideo(page, VIDEO_A);
+    await page.getByRole('tab', { name: 'Transcript' }).click();
+    await expect(editor(page, '1:23')).toHaveValue('a medias');
+    await editor(page, '1:23').press('Control+Enter');
+    await expect(panel(page).locator('[data-line]').nth(1)).toHaveText('a medias');
+  });
+
+  test('Update asks before replacing an edited transcript', async ({ page }) => {
+    const requests = await setup(page);
+    await loadButton(page).click();
+    await button(page, 'Edit').click();
+    await editor(page, '1:23').fill('corregida');
+    await button(page, 'Save').click();
+    await button(page, 'Update').click();
+    await button(page, 'Cancel').click();
+    await expect(panel(page).getByText('corregida')).toBeVisible();
+    expect(requests).toHaveLength(1);
+    await button(page, 'Update').click();
+    await button(page, 'Replace').click();
+    await expect(panel(page).getByText('segunda línea')).toBeVisible();
+    await expect(panel(page).getByText('edited')).toHaveCount(0);
+  });
+
+  test('an edit that cannot be saved stays open', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }));
+    await setup(page);
+    await loadButton(page).click();
+    await button(page, 'Edit').click();
+    await editor(page, '1:23').fill('corregida');
+    await button(page, 'Save').click();
+    await expect(panel(page).getByRole('alert')).toContainText('could not be saved');
+    await expect(editor(page, '1:23')).toHaveValue('corregida');
+  });
+
   const openSettings = async (page: Page) => {
     await page.getByTitle('Settings').first().click();
     return page.getByTestId('saved-transcripts');
