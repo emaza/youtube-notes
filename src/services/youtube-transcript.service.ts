@@ -15,6 +15,8 @@ export interface Transcript {
   languageCode: string;
   /** Empty when the video has no transcript. */
   segments: TranscriptSegment[];
+  /** The user has changed its text. */
+  edited?: boolean;
 }
 
 /** Reads the transcript of a video through our own backend (`/api/transcript`). */

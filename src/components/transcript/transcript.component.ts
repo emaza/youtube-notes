@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, input, output, signal, computed, effect, inject, untracked, viewChild, DestroyRef, ElementRef } from '@angular/core';
+import { Component, ChangeDetectionStrategy, input, output, signal, computed, effect, inject, untracked, viewChild, DestroyRef, ElementRef, Injector, afterNextRender } from '@angular/core';
 import { YouTubeTranscriptService, Transcript } from '../../services/youtube-transcript.service';
 import { TranscriptStoreService } from '../../services/transcript-store.service';
 import { SpeechService, baseLang } from '../../services/speech.service';
@@ -6,6 +6,7 @@ import { StorageService } from '../../services/storage.service';
 import { VideoReadingService } from '../../services/video-reading.service';
 import { formatTime } from '../../utils/notes';
 import { rangeBlocks, rangeText } from '../../utils/speech-text';
+import { lrcToTranscript, transcriptToLrc } from '../../utils/lrc';
 import { SpeechControlsComponent } from '../speech-controls/speech-controls.component';
 
 // After the user scrolls the text, it doesn't follow the reading for this long.
@@ -24,7 +25,9 @@ export class TranscriptComponent {
   private speech = inject(SpeechService);
   private storage = inject(StorageService);
   private reading = inject(VideoReadingService);
+  private injector = inject(Injector);
   private scroller = viewChild<ElementRef<HTMLElement>>('scroller');
+  private editor = viewChild<ElementRef<HTMLTextAreaElement>>('editor');
   private list = viewChild<ElementRef<HTMLElement>>('list');
 
   videoId = input.required<string>();
@@ -39,6 +42,15 @@ export class TranscriptComponent {
   checking = signal(false);
   loading = signal(false);
   error = signal<string | null>(null);
+
+  /** The whole transcript while editing, as LRC, or null. */
+  edits = signal<string | null>(null);
+  saving = signal(false);
+  /** Why it couldn't be saved or copied. */
+  editError = signal<string | null>(null);
+  copied = signal(false);
+  /** Asking before replacing an edited transcript. */
+  confirmingUpdate = signal(false);
 
   readonly canRead = this.speech.supported;
   /** Play starts the video and the reading together. */
@@ -123,10 +135,101 @@ export class TranscriptComponent {
     if (this.passage()) this.speech.clearStartPoint();
   }
 
+  startEdit() {
+    const transcript = this.transcript();
+    if (!transcript || this.loading()) return;
+    this.stopReading();
+    this.clearStart();
+    this.error.set(null);
+    this.keepScroll(() => this.edits.set(transcriptToLrc(transcript.segments)));
+  }
+
+  onEditInput(event: Event) {
+    const text = (event.target as HTMLTextAreaElement).value;
+    this.edits.set(text);
+    this.editError.set(null);
+    this.store.setDraft(this.videoId(), text);
+  }
+
+  async copyEdit() {
+    try {
+      await navigator.clipboard.writeText(this.edits() ?? '');
+      this.editError.set(null);
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2000);
+    } catch (e) {
+      console.warn('Could not copy the transcript', e);
+      this.editError.set('The browser did not allow copying. Select the text and copy it with the keyboard.');
+    }
+  }
+
+  cancelEdit() {
+    if (this.saving()) return;
+    this.store.setDraft(this.videoId(), null);
+    this.keepScroll(() => this.closeEdit());
+  }
+
+  /** If the text can't be understood nothing is saved, and the edit stays open. */
+  async saveEdit() {
+    const transcript = this.transcript();
+    const text = this.edits();
+    if (!transcript || text === null || this.saving()) return;
+    if (text === transcriptToLrc(transcript.segments)) return this.cancelEdit();
+
+    let edited: Transcript;
+    try {
+      edited = { ...transcript, segments: lrcToTranscript(text), edited: true };
+    } catch (e: any) {
+      this.editError.set(e.message);
+      return;
+    }
+    const id = this.requestId;
+    const videoId = this.videoId();
+    this.saving.set(true);
+    this.editError.set(null);
+    const saved = await this.store.save(videoId, edited);
+    if (saved) this.store.setDraft(videoId, null);
+    if (id !== this.requestId) return;
+    this.saving.set(false);
+    if (saved) this.keepScroll(() => this.show(edited));
+    else this.editError.set('Your changes could not be saved. The browser storage may be full or blocked.');
+  }
+
+  private closeEdit() {
+    this.edits.set(null);
+    this.saving.set(false);
+    this.editError.set(null);
+    this.copied.set(false);
+  }
+
+  /** The text and its editor are different elements: goes to about the same place in the new one. */
+  private keepScroll(change: () => void) {
+    const current = () => (this.editor() ?? this.scroller())?.nativeElement;
+    const before = current();
+    const position = before ? before.scrollTop / before.scrollHeight : 0;
+    change();
+    afterNextRender(() => {
+      const after = current();
+      if (!after) return;
+      if (after instanceof HTMLTextAreaElement) {
+        after.setSelectionRange(0, 0);
+        after.focus({ preventScroll: true });
+      }
+      after.scrollTop = position * after.scrollHeight;
+    }, { injector: this.injector });
+  }
+
+  /** What the user has edited is not replaced without asking. */
+  update() {
+    if (this.transcript()?.edited) this.confirmingUpdate.set(true);
+    else this.load();
+  }
+
   /** Gets it from YouTube and saves it. The one shown, if any, stays until the new one arrives. */
   async load() {
     const id = ++this.requestId;
     const videoId = this.videoId();
+    this.confirmingUpdate.set(false);
     this.loading.set(true);
     this.error.set(null);
     try {
@@ -150,11 +253,15 @@ export class TranscriptComponent {
     const saved = await this.store.get(videoId);
     if (id !== this.requestId) return;
     this.show(saved);
+    const draft = this.store.getDraft(videoId);
+    if (saved && draft !== null) this.edits.set(draft);
     this.checking.set(false);
   }
 
   private show(transcript: Transcript | null) {
     this.stopReading();
+    this.closeEdit();
+    this.confirmingUpdate.set(false);
     this.transcript.set(transcript);
   }
 
