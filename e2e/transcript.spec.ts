@@ -182,41 +182,82 @@ test.describe('Transcript', () => {
     expect(await spoken(page)).toEqual([]);
   });
 
-  const editor = (page: Page, time: string) => panel(page).getByLabel(`Text at ${time}`, { exact: true });
+  const editor = (page: Page) => panel(page).getByLabel('Transcript text');
   const button = (page: Page, name: string) => panel(page).getByRole('button', { name, exact: true });
+  const lines = (page: Page) => panel(page).locator('[data-line]');
+  const TEXT = `0:00.000 inicio de ${VIDEO_A}\n1:23.000 segunda línea\n1:02:05.000 última línea`;
 
-  test('Edit changes the text and Save keeps it, with its times', async ({ page }) => {
-    await setup(page);
+  test('Edit changes the texts and the times, and Save keeps them', async ({ page }) => {
+    await setup(page, (_url, route) => json(route, { ...transcriptOf(VIDEO_A), segments: [{ start: 1.2, text: 'uno' }, { start: 5.318, text: 'dos' }] }));
     await loadButton(page).click();
-    await panel(page).getByText('segunda línea').click({ position: { x: 5, y: 8 } });
+    await panel(page).getByText('dos').click();
     await button(page, 'Edit').click();
-    await expect(editor(page, '0:00')).toBeFocused();
+    await expect(editor(page)).toBeFocused();
+    await expect(editor(page)).toHaveValue('0:01.200 uno\n0:05.318 dos');
     await expect(button(page, 'Update')).toHaveCount(0);
-    await editor(page, '0:00').fill('  hola\n mundo ');
-    await editor(page, '1:23').fill(' ');
+    // Out of order, without time, without text, with fewer decimals or with none.
+    await editor(page).fill('0:05.318 dos\n\n  y   más\n1:02:03,5 final\n0:09.1\n0:02 UNO\n75:00\nmedio');
     await button(page, 'Save').click();
 
-    const lines = panel(page).locator('[data-line]');
-    await expect(lines).toHaveText(['hola mundo', 'última línea']);
+    await expect(lines(page)).toHaveText(['UNO', 'dos y más', 'final', 'medio']);
     await expect(panel(page).getByText('Spanish (auto-generated) · edited')).toBeVisible();
-    await expect(panel(page).locator('[data-speech-text]').getByRole('button')).toHaveText(['0:00', '1:02:05']);
-    expect((await read(page)).map(s => s.text)).toEqual(['hola mundo última línea']);
+    await expect(panel(page).locator('[data-speech-text]').getByRole('button')).toHaveText(['0:02', '0:05', '1:02:03', '1:15:00']);
+    expect((await read(page)).map(s => s.text)).toEqual(['UNO dos y más final medio']);
 
     await page.reload();
-    await expect(lines).toHaveText(['hola mundo', 'última línea']);
+    await expect(lines(page)).toHaveText(['UNO', 'dos y más', 'final', 'medio']);
+    await page.getByRole('tab', { name: 'Transcript' }).click();
+    await button(page, 'Edit').click();
+    await expect(editor(page)).toHaveValue('0:02.000 UNO\n0:05.318 dos y más\n1:02:03.500 final\n1:15:00.000 medio');
   });
 
-  test('editing stops the reading; Cancel discards, and an empty text cannot be saved', async ({ page }) => {
+  test('everything can be copied, changed elsewhere and pasted', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await setup(page);
+    await loadButton(page).click();
+    await button(page, 'Edit').click();
+    await button(page, 'Copy').click();
+    await expect(button(page, 'Copy')).toHaveAttribute('title', 'Copied!');
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toBe(TEXT);
+    // As copied from Windows.
+    await page.evaluate(text => navigator.clipboard.writeText(text), copied.replace('segunda', 'SEGUNDA').replaceAll('\n', '\r\n'));
+    await editor(page).press('ControlOrMeta+a');
+    await editor(page).press('ControlOrMeta+v');
+    await editor(page).press('Control+Enter');
+    await expect(lines(page)).toHaveText([`inicio de ${VIDEO_A}`, 'SEGUNDA línea', 'última línea']);
+  });
+
+  test('what cannot be understood is not saved, and says why', async ({ page }) => {
+    await setup(page);
+    await loadButton(page).click();
+    await button(page, 'Edit').click();
+    for (const [text, error] of [
+      ['sin tiempos', 'Line 1 has no time.'],
+      ['0:00 bien\n0:75.2 mal', 'Line 2: "0:75.2" is not a valid time.'],
+      ['1:60:00 mal', 'Line 1: "1:60:00" is not a valid time.'],
+      ['', 'There is no text to save.']
+    ]) {
+      await editor(page).fill(text);
+      await expect(panel(page).getByRole('alert')).toHaveCount(0);
+      await button(page, 'Save').click();
+      await expect(panel(page).getByRole('alert')).toContainText(error);
+      await expect(editor(page)).toHaveValue(text);
+    }
+    await button(page, 'Cancel').click();
+    await expect(lines(page)).toHaveText([`inicio de ${VIDEO_A}`, 'segunda línea', 'última línea']);
+    await expect(panel(page).getByText('edited')).toHaveCount(0);
+  });
+
+  test('editing stops the reading, and saving without changes does not mark it as edited', async ({ page }) => {
     await setup(page);
     await loadButton(page).click();
     await panel(page).getByTitle('Play', { exact: true }).click();
     await expect.poll(() => spoken(page)).not.toEqual([]);
     await button(page, 'Edit').click();
     expect(await spoken(page)).toEqual([]);
-    for (const time of ['0:00', '1:23', '1:02:05']) await editor(page, time).fill('');
-    await expect(button(page, 'Save')).toBeDisabled();
-    await button(page, 'Cancel').click();
-    await expect(panel(page).locator('[data-line]')).toHaveText([`inicio de ${VIDEO_A}`, 'segunda línea', 'última línea']);
+    await button(page, 'Save').click();
+    await expect(lines(page)).toHaveCount(3);
     await expect(panel(page).getByText('edited')).toHaveCount(0);
   });
 
@@ -224,21 +265,21 @@ test.describe('Transcript', () => {
     await setup(page);
     await loadButton(page).click();
     await button(page, 'Edit').click();
-    await editor(page, '1:23').fill('a medias');
+    await editor(page).fill('0:03 a medias');
     await switchToVideo(page, VIDEO_B);
     await expect(loadButton(page)).toBeVisible();
     await switchToVideo(page, VIDEO_A);
     await page.getByRole('tab', { name: 'Transcript' }).click();
-    await expect(editor(page, '1:23')).toHaveValue('a medias');
-    await editor(page, '1:23').press('Control+Enter');
-    await expect(panel(page).locator('[data-line]').nth(1)).toHaveText('a medias');
+    await expect(editor(page)).toHaveValue('0:03 a medias');
+    await button(page, 'Save').click();
+    await expect(lines(page)).toHaveText(['a medias']);
   });
 
   test('Update asks before replacing an edited transcript', async ({ page }) => {
     const requests = await setup(page);
     await loadButton(page).click();
     await button(page, 'Edit').click();
-    await editor(page, '1:23').fill('corregida');
+    await editor(page).fill('0:03 corregida');
     await button(page, 'Save').click();
     await button(page, 'Update').click();
     await button(page, 'Cancel').click();
@@ -255,10 +296,10 @@ test.describe('Transcript', () => {
     await setup(page);
     await loadButton(page).click();
     await button(page, 'Edit').click();
-    await editor(page, '1:23').fill('corregida');
+    await editor(page).fill('0:03 corregida');
     await button(page, 'Save').click();
     await expect(panel(page).getByRole('alert')).toContainText('could not be saved');
-    await expect(editor(page, '1:23')).toHaveValue('corregida');
+    await expect(editor(page)).toHaveValue('0:03 corregida');
   });
 
   const openSettings = async (page: Page) => {

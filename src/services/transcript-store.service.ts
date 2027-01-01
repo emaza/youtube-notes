@@ -27,8 +27,8 @@ export class TranscriptStoreService {
   /** Changes when a backup is restored, so the open video can show its transcript. */
   readonly restored = signal(0);
 
-  /** Unsaved text of the lines being edited, by video, so changing video doesn't lose it. */
-  private drafts = new Map<string, string[]>();
+  /** Unsaved text of the transcripts being edited, by video, so changing video doesn't lose it. */
+  private drafts = new Map<string, string>();
 
   private db: Promise<IDBDatabase> | null = null;
 
@@ -38,12 +38,12 @@ export class TranscriptStoreService {
     });
   }
 
-  getDraft(videoId: string): string[] | null {
+  getDraft(videoId: string): string | null {
     return this.drafts.get(videoId) ?? null;
   }
 
-  setDraft(videoId: string, texts: string[] | null) {
-    if (texts) this.drafts.set(videoId, texts);
+  setDraft(videoId: string, text: string | null) {
+    if (text !== null) this.drafts.set(videoId, text);
     else this.drafts.delete(videoId);
   }
 

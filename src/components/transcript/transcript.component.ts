@@ -6,6 +6,7 @@ import { StorageService } from '../../services/storage.service';
 import { VideoReadingService } from '../../services/video-reading.service';
 import { formatTime } from '../../utils/notes';
 import { rangeBlocks, rangeText } from '../../utils/speech-text';
+import { textToTranscript, transcriptToText } from '../../utils/transcript-text';
 import { SpeechControlsComponent } from '../speech-controls/speech-controls.component';
 
 // After the user scrolls the text, it doesn't follow the reading for this long.
@@ -26,6 +27,7 @@ export class TranscriptComponent {
   private reading = inject(VideoReadingService);
   private injector = inject(Injector);
   private scroller = viewChild<ElementRef<HTMLElement>>('scroller');
+  private editor = viewChild<ElementRef<HTMLTextAreaElement>>('editor');
   private list = viewChild<ElementRef<HTMLElement>>('list');
 
   videoId = input.required<string>();
@@ -41,11 +43,12 @@ export class TranscriptComponent {
   loading = signal(false);
   error = signal<string | null>(null);
 
-  /** Text of each line while editing, or null. */
-  edits = signal<string[] | null>(null);
+  /** Text of the whole transcript while editing, with its times, or null. */
+  edits = signal<string | null>(null);
   saving = signal(false);
-  saveFailed = signal(false);
-  canSave = computed(() => !this.saving() && !!this.edits()?.some(text => text.trim()));
+  /** Why it couldn't be saved or copied. */
+  editError = signal<string | null>(null);
+  copied = signal(false);
   /** Asking before replacing an edited transcript. */
   confirmingUpdate = signal(false);
 
@@ -138,57 +141,82 @@ export class TranscriptComponent {
     this.stopReading();
     this.clearStart();
     this.error.set(null);
-    this.edits.set(transcript.segments.map(s => s.text));
-    afterNextRender(() => this.focusFirstVisible(), { injector: this.injector });
+    this.keepScroll(() => this.edits.set(transcriptToText(transcript.segments)));
   }
 
-  onEditInput(event: Event, index: number) {
+  onEditInput(event: Event) {
     const text = (event.target as HTMLTextAreaElement).value;
-    const edits = this.edits()!.map((old, i) => i === index ? text : old);
-    this.edits.set(edits);
-    this.store.setDraft(this.videoId(), edits);
+    this.edits.set(text);
+    this.editError.set(null);
+    this.store.setDraft(this.videoId(), text);
+  }
+
+  async copyEdit() {
+    try {
+      await navigator.clipboard.writeText(this.edits() ?? '');
+      this.editError.set(null);
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2000);
+    } catch (e) {
+      console.warn('Could not copy the transcript', e);
+      this.editError.set('The browser did not allow copying. Select the text and copy it with the keyboard.');
+    }
   }
 
   cancelEdit() {
     if (this.saving()) return;
     this.store.setDraft(this.videoId(), null);
-    this.closeEdit();
+    this.keepScroll(() => this.closeEdit());
   }
 
-  /** Each line keeps its time; the ones left empty are removed. */
+  /** If the text can't be understood nothing is saved, and the edit stays open. */
   async saveEdit() {
     const transcript = this.transcript();
-    const edits = this.edits();
-    if (!transcript || !edits || !this.canSave()) return;
-    if (transcript.segments.every((s, i) => s.text === edits[i])) return this.cancelEdit();
+    const text = this.edits();
+    if (!transcript || text === null || this.saving()) return;
+    if (text === transcriptToText(transcript.segments)) return this.cancelEdit();
 
+    let edited: Transcript;
+    try {
+      edited = { ...transcript, segments: textToTranscript(text), edited: true };
+    } catch (e: any) {
+      this.editError.set(e.message);
+      return;
+    }
     const id = this.requestId;
     const videoId = this.videoId();
-    const segments = transcript.segments
-      .map((s, i) => ({ ...s, text: edits[i].replace(/\s+/g, ' ').trim() }))
-      .filter(s => s.text);
-    const edited = { ...transcript, segments, edited: true };
     this.saving.set(true);
-    this.saveFailed.set(false);
+    this.editError.set(null);
     const saved = await this.store.save(videoId, edited);
     if (saved) this.store.setDraft(videoId, null);
     if (id !== this.requestId) return;
     this.saving.set(false);
-    this.saveFailed.set(!saved);
-    if (saved) this.show(edited);
+    if (saved) this.keepScroll(() => this.show(edited));
+    else this.editError.set('Your changes could not be saved. The browser storage may be full or blocked.');
   }
 
   private closeEdit() {
     this.edits.set(null);
     this.saving.set(false);
-    this.saveFailed.set(false);
+    this.editError.set(null);
+    this.copied.set(false);
   }
 
-  /** Keeps the text where it was when the edit starts. */
-  private focusFirstVisible() {
-    const top = this.scroller()?.nativeElement.getBoundingClientRect().top ?? 0;
-    const editors = [...this.list()?.nativeElement.querySelectorAll('textarea') ?? []];
-    editors.find(editor => editor.getBoundingClientRect().top >= top)?.focus({ preventScroll: true });
+  /** The text and its editor are different elements: goes to about the same place in the new one. */
+  private keepScroll(change: () => void) {
+    const current = () => (this.editor() ?? this.scroller())?.nativeElement;
+    const before = current();
+    const position = before ? before.scrollTop / before.scrollHeight : 0;
+    change();
+    afterNextRender(() => {
+      const after = current();
+      if (!after) return;
+      if (after instanceof HTMLTextAreaElement) {
+        after.setSelectionRange(0, 0);
+        after.focus({ preventScroll: true });
+      }
+      after.scrollTop = position * after.scrollHeight;
+    }, { injector: this.injector });
   }
 
   /** What the user has edited is not replaced without asking. */
@@ -226,7 +254,7 @@ export class TranscriptComponent {
     if (id !== this.requestId) return;
     this.show(saved);
     const draft = this.store.getDraft(videoId);
-    if (saved && draft?.length === saved.segments.length) this.edits.set(draft);
+    if (saved && draft !== null) this.edits.set(draft);
     this.checking.set(false);
   }
 
